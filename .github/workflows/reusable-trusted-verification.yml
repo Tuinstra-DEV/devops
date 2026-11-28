@@ -177,7 +177,7 @@ jobs:
         env:
           BASE_SHA: ${{ steps.identity.outputs.base-sha }}
           HEAD_SHA: ${{ steps.identity.outputs.head-sha }}
-          RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'develop' }}
+          RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && (github.event.pull_request.head.ref == 'develop' || startsWith(github.event.pull_request.head.ref, 'release/')) }}
         run: |
           if [[ "$RELEASE_CANDIDATE" == true ]]; then
             node scripts/ci/select-checks.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --release-candidate --github-output "$GITHUB_OUTPUT"
@@ -190,7 +190,7 @@ jobs:
         env:
           PLAN: ${{ steps.select.outputs.plan }}
           SELECTION: ${{ steps.select.outputs.selection }}
-          RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'develop' }}
+          RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && (github.event.pull_request.head.ref == 'develop' || startsWith(github.event.pull_request.head.ref, 'release/')) }}
         run: |
           python3 - <<'PLAN'
           import hashlib,json,os
