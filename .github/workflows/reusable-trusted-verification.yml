@@ -40,6 +40,7 @@ jobs:
       selection: ${{ steps.select.outputs.selection }}
       selection-sha256: ${{ steps.contract.outputs.selection-sha256 }}
       selected-jobs: ${{ steps.contract.outputs.selected-jobs }}
+      nightly-run: ${{ steps.identity.outputs.nightly-run }}
     steps:
       - name: Bind current PR, source, run attempt and immutable workflow
         id: identity
@@ -150,8 +151,40 @@ jobs:
                   trusted = (ref.get("ref") == "refs/heads/" + head_ref and
                              (ref.get("object") or {}).get("type") == "commit" and
                              (ref.get("object") or {}).get("sha") == head_sha)
+          # CI minutes (3 Dec 2026): a release PR (release/platform-v* into main) reuses a
+          # complete green nightly on its exact head when the tested merge tree equals the
+          # head tree; no suite runs then. Mirrors wodiq-platform scripts/ci/nightly-evidence.mjs,
+          # which the release verdict job and Workspace baseline run again. Any doubt: no reuse.
+          nightly_run = ""
+          if base.get("ref") == "main" and isinstance(head_ref, str) and head_ref.startswith("release/platform-v"):
+              try:
+                  head_commit = api(f"/repos/{repo}/git/commits/{head_sha}")
+                  head_tree = (head_commit.get("tree") or {}).get("sha")
+                  if head_tree and head_tree == (merge.get("tree") or {}).get("sha"):
+                      required = ["Nightly plan", "Nightly wodiq-runtime-build", "Nightly wodiq-core", "Nightly verdict"] + [
+                          "Nightly " + key for key in ("wodiq-api-unit-1", "wodiq-api-unit-2", "wodiq-api-isolation",
+                                                       "wodiq-api-c310", "wodiq-api-proof-coach", "wodiq-api-proof-other",
+                                                       "wodiq-management", "wodiq-management-personas", "wodiq-worker")]
+                      runs = api(f"/repos/{repo}/actions/workflows/nightly.yml/runs?status=success&head_sha={head_sha}&per_page=20").get("workflow_runs") or []
+                      for item in sorted(runs, key=lambda r: (r.get("id") or 0, r.get("run_attempt") or 0), reverse=True):
+                          rid, ratt = item.get("id"), item.get("run_attempt")
+                          if not (type(rid) is int and rid > 0 and type(ratt) is int and ratt > 0 and
+                                  item.get("conclusion") == "success" and item.get("status") == "completed" and
+                                  item.get("head_sha") == head_sha and item.get("path") == ".github/workflows/nightly.yml" and
+                                  item.get("head_branch") == "develop" and item.get("event") in ("schedule", "workflow_dispatch") and
+                                  (item.get("repository") or {}).get("full_name") == repo and
+                                  (item.get("head_repository") or {}).get("full_name") == repo):
+                              continue
+                          jobs = api(f"/repos/{repo}/actions/runs/{rid}/attempts/{ratt}/jobs?per_page=100").get("jobs") or []
+                          if all(any(j.get("name") == name and j.get("conclusion") == "success" and
+                                     j.get("run_id") == rid and j.get("run_attempt") == ratt for j in jobs) for name in required):
+                              nightly_run = str(rid)
+                              break
+              except Exception:
+                  nightly_run = ""
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("trusted=" + str(bool(trusted)).lower() + "\n")
+              out.write("nightly-run=" + nightly_run + "\n")
               for name, value in (("source-sha", source_sha), ("head-sha", head_sha),
                                   ("base-sha", base_sha), ("run-id", run_id),
                                   ("run-attempt", attempt), ("workflow-sha", workflow_sha)):
@@ -178,8 +211,11 @@ jobs:
           BASE_SHA: ${{ steps.identity.outputs.base-sha }}
           HEAD_SHA: ${{ steps.identity.outputs.head-sha }}
           RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && (github.event.pull_request.head.ref == 'develop' || startsWith(github.event.pull_request.head.ref, 'release/')) }}
+          NIGHTLY_RUN: ${{ steps.identity.outputs.nightly-run }}
         run: |
-          if [[ "$RELEASE_CANDIDATE" == true ]]; then
+          if [[ "$RELEASE_CANDIDATE" == true && -n "$NIGHTLY_RUN" ]]; then
+            node scripts/ci/select-checks.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --release-candidate --nightly-run "$NIGHTLY_RUN" --github-output "$GITHUB_OUTPUT"
+          elif [[ "$RELEASE_CANDIDATE" == true ]]; then
             node scripts/ci/select-checks.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --release-candidate --github-output "$GITHUB_OUTPUT"
           else
             node scripts/ci/select-checks.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$GITHUB_OUTPUT"
@@ -191,9 +227,10 @@ jobs:
           PLAN: ${{ steps.select.outputs.plan }}
           SELECTION: ${{ steps.select.outputs.selection }}
           RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && (github.event.pull_request.head.ref == 'develop' || startsWith(github.event.pull_request.head.ref, 'release/')) }}
+          NIGHTLY_RUN: ${{ steps.identity.outputs.nightly-run }}
         run: |
           python3 - <<'PLAN'
-          import hashlib,json,os
+          import hashlib,json,os,re
 
           def require(ok, reason):
               if not ok: raise SystemExit("WODIQ plan rejected: " + reason)
@@ -246,6 +283,10 @@ jobs:
               ("wodiq-management", p["management"]),
               ("wodiq-management-personas", p["management"] and personas and full),
               ("wodiq-worker", p["worker"])) if active]
+          # A release candidate with a verified green nightly on its exact head runs no suite.
+          reuse = os.environ.get("NIGHTLY_RUN", "")
+          require(reuse == "" or (re.fullmatch(r"[1-9][0-9]*", reuse) and full and p["proofs"]["all"]), "nightly reuse")
+          if reuse: keys = []
           expected = {"schemaVersion":1,"jobs":[{"job-key":k,"plan":p} for k in keys]}
           require(s == expected, "ordered selection or plan mismatch")
           canonical = json.dumps(s,sort_keys=True,separators=(",",":"),ensure_ascii=False)

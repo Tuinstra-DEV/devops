@@ -41,6 +41,16 @@ full tier on `develop`. Nothing reaches `main` without the full tier. The
 preflight mirrors `bundleSelection(plan, { fullTier })` from wodiq-platform
 `scripts/ci/bundle-selection.mjs`; `RELEASE_CANDIDATE` is the tier input.
 
+## Release reuse of a green nightly (3 December 2026)
+
+A release PR (`release/platform-v*` into `main`) does not rerun the full tier when
+its exact head already passed a complete green nightly: every required nightly job
+succeeded in that attempt (so not the unchanged-develop skip), on `develop`, from
+`schedule` or `workflow_dispatch`, and the tested merge tree equals the head tree.
+The preflight then outputs `nightly-run` and selects no suite. The platform's
+`Release candidate verdict` job and `Workspace baseline` re-verify that run with
+`scripts/ci/nightly-evidence.mjs`. Any API error or doubt means no reuse.
+
 ## Rollout boundary
 
 1. Run `make lint`, `make test`, and the compact workflow tests locally; review
