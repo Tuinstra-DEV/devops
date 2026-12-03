@@ -1,5 +1,5 @@
 {
- "source": "wodiq-platform scripts/ci/bundle-selection.mjs (chore/ci-minutes: fast tier for PRs into develop, full tier for release candidates)",
+ "source": "wodiq-platform scripts/ci/bundle-selection.mjs (chore/ci-pr-gate: PR gate = typecheck, build, contracts; full tier for release candidates)",
  "cases": [
   {
    "paths": [
@@ -34,10 +34,7 @@
     "wodiq-core",
     "wodiq-migration",
     "wodiq-runtime-build",
-    "wodiq-api-unit-1",
-    "wodiq-api-unit-2",
     "wodiq-api-isolation",
-    "wodiq-api-proof-other",
     "wodiq-management",
     "wodiq-worker"
    ]
@@ -118,10 +115,7 @@
    "keys": [
     "wodiq-core",
     "wodiq-runtime-build",
-    "wodiq-api-unit-1",
-    "wodiq-api-unit-2",
-    "wodiq-api-isolation",
-    "wodiq-api-proof-other"
+    "wodiq-api-isolation"
    ]
   },
   {
@@ -156,10 +150,7 @@
    "keys": [
     "wodiq-core",
     "wodiq-runtime-build",
-    "wodiq-api-unit-1",
-    "wodiq-api-unit-2",
-    "wodiq-api-isolation",
-    "wodiq-api-proof-other"
+    "wodiq-api-isolation"
    ]
   },
   {
@@ -194,10 +185,7 @@
    "keys": [
     "wodiq-core",
     "wodiq-runtime-build",
-    "wodiq-api-unit-1",
-    "wodiq-api-unit-2",
-    "wodiq-api-isolation",
-    "wodiq-api-proof-other"
+    "wodiq-api-isolation"
    ]
   },
   {
@@ -232,10 +220,7 @@
    "keys": [
     "wodiq-core",
     "wodiq-runtime-build",
-    "wodiq-api-unit-1",
-    "wodiq-api-unit-2",
     "wodiq-api-isolation",
-    "wodiq-api-proof-other",
     "wodiq-management",
     "wodiq-worker"
    ]

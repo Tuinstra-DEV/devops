@@ -265,8 +265,9 @@ jobs:
               require(p["proofs"]["all"] and all(p[k] for k in checks) and all(p["builds"].values()) and not any(p["proofs"][k] for k in proofs if k != "all"), "full release closure")
           require(not any(p[k] for k in checks) or any(p["proofs"].values()), "integration proof")
           # CI speed step 2: mirrors scripts/ci/bundle-selection.mjs in wodiq-platform (same keys, same order).
-          # CI minutes (3 Dec 2026): the heavy proof jobs run in the full tier only (release
-          # candidates here, plus the platform nightly); a PR into develop runs the fast tier.
+          # CI minutes (3 Dec 2026): the heavy proof jobs, the API unit shards and the light
+          # HTTP proof run in the full tier only (release candidates here, plus the platform
+          # nightly); a PR into develop runs the fast tier (typecheck, build, contracts).
           full = os.environ["RELEASE_CANDIDATE"] == "true"
           coach = p["proofs"]["all"] or p["proofs"]["api"] or p["proofs"]["coach"]
           personas = p["proofs"]["all"] or p["proofs"]["management"] or p["proofs"]["managementAuth"]
@@ -274,12 +275,12 @@ jobs:
               ("wodiq-core", p["core"] or p["client"]),
               ("wodiq-migration", p["migration"]),
               ("wodiq-runtime-build", any(p["builds"].values())),
-              ("wodiq-api-unit-1", p["api"]),
-              ("wodiq-api-unit-2", p["api"]),
+              ("wodiq-api-unit-1", p["api"] and full),
+              ("wodiq-api-unit-2", p["api"] and full),
               ("wodiq-api-isolation", p["api"]),
               ("wodiq-api-c310", p["api"] and coach and full),
               ("wodiq-api-proof-coach", p["api"] and coach and full),
-              ("wodiq-api-proof-other", p["api"]),
+              ("wodiq-api-proof-other", p["api"] and full),
               ("wodiq-management", p["management"]),
               ("wodiq-management-personas", p["management"] and personas and full),
               ("wodiq-worker", p["worker"])) if active]
