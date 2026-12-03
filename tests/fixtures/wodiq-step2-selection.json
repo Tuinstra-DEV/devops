@@ -1,10 +1,52 @@
 {
- "source": "wodiq-platform scripts/ci/bundle-selection.mjs (chore/ci-speed-step2)",
+ "source": "wodiq-platform scripts/ci/bundle-selection.mjs (chore/ci-minutes: fast tier for PRs into develop, full tier for release candidates)",
  "cases": [
   {
    "paths": [
     "package-lock.json"
    ],
+   "release": false,
+   "plan": {
+    "version": 3,
+    "core": true,
+    "migration": true,
+    "api": true,
+    "management": true,
+    "worker": true,
+    "client": true,
+    "builds": {
+     "api": true,
+     "management": true,
+     "worker": true
+    },
+    "proofs": {
+     "all": true,
+     "api": false,
+     "management": false,
+     "worker": false,
+     "activity": false,
+     "coach": false,
+     "managementAuth": false,
+     "garmin": false
+    }
+   },
+   "keys": [
+    "wodiq-core",
+    "wodiq-migration",
+    "wodiq-runtime-build",
+    "wodiq-api-unit-1",
+    "wodiq-api-unit-2",
+    "wodiq-api-isolation",
+    "wodiq-api-proof-other",
+    "wodiq-management",
+    "wodiq-worker"
+   ]
+  },
+  {
+   "paths": [
+    "package-lock.json"
+   ],
+   "release": true,
    "plan": {
     "version": 3,
     "core": true,
@@ -48,6 +90,7 @@
    "paths": [
     "packages/api/src/server/api/goals/index.get.ts"
    ],
+   "release": false,
    "plan": {
     "version": 3,
     "core": false,
@@ -78,8 +121,6 @@
     "wodiq-api-unit-1",
     "wodiq-api-unit-2",
     "wodiq-api-isolation",
-    "wodiq-api-c310",
-    "wodiq-api-proof-coach",
     "wodiq-api-proof-other"
    ]
   },
@@ -87,6 +128,7 @@
    "paths": [
     "test/local-proof/activity-crud.e2e.test.mjs"
    ],
+   "release": false,
    "plan": {
     "version": 3,
     "core": false,
@@ -124,6 +166,7 @@
    "paths": [
     "test/local-proof/c310-recovery.e2e.test.mjs"
    ],
+   "release": false,
    "plan": {
     "version": 3,
     "core": false,
@@ -154,8 +197,6 @@
     "wodiq-api-unit-1",
     "wodiq-api-unit-2",
     "wodiq-api-isolation",
-    "wodiq-api-c310",
-    "wodiq-api-proof-coach",
     "wodiq-api-proof-other"
    ]
   },
@@ -163,6 +204,7 @@
    "paths": [
     "workers/platform-workers/src/sync/garmin-provider.ts"
    ],
+   "release": false,
    "plan": {
     "version": 3,
     "core": false,
@@ -202,6 +244,7 @@
    "paths": [
     "test/local-proof/management-auth.e2e.test.mjs"
    ],
+   "release": false,
    "plan": {
     "version": 3,
     "core": false,
@@ -228,14 +271,14 @@
    },
    "keys": [
     "wodiq-runtime-build",
-    "wodiq-management",
-    "wodiq-management-personas"
+    "wodiq-management"
    ]
   },
   {
    "paths": [
     "packages/management/server/api/management/operators/index.get.ts"
    ],
+   "release": false,
    "plan": {
     "version": 3,
     "core": false,
@@ -262,14 +305,14 @@
    },
    "keys": [
     "wodiq-runtime-build",
-    "wodiq-management",
-    "wodiq-management-personas"
+    "wodiq-management"
    ]
   },
   {
    "paths": [
     "workers/platform-workers/src/retention/worker.ts"
    ],
+   "release": false,
    "plan": {
     "version": 3,
     "core": false,
@@ -303,6 +346,7 @@
    "paths": [
     "test/local-proof/management-c4-import.e2e.test.mjs"
    ],
+   "release": false,
    "plan": {
     "version": 3,
     "core": false,
@@ -329,8 +373,7 @@
    },
    "keys": [
     "wodiq-runtime-build",
-    "wodiq-management",
-    "wodiq-management-personas"
+    "wodiq-management"
    ]
   }
  ]

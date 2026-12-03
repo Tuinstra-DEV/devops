@@ -30,7 +30,8 @@ class WodiqCompactTests(unittest.TestCase):
                 'builds': {'api': True, 'management': True, 'worker': False},
                 'proofs': dict.fromkeys(['all','api','management','worker','activity','coach','managementAuth','garmin'], False)}
         plan['management'] = plan['proofs']['management'] = True
-        selection = {'schemaVersion': 1, 'jobs': [{'job-key': key, 'plan': plan} for key in ['wodiq-runtime-build','wodiq-management','wodiq-management-personas']]}
+        # Fast tier (PR into develop): the heavy Management personas job is left out.
+        selection = {'schemaVersion': 1, 'jobs': [{'job-key': key, 'plan': plan} for key in ['wodiq-runtime-build','wodiq-management']]}
         def execute(p, s, release='false'):
             with tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'output'
@@ -39,12 +40,13 @@ class WodiqCompactTests(unittest.TestCase):
                     exec(compile(script, str(WORKFLOW), 'exec'), {})
                 return dict(line.split('=', 1) for line in output.read_text().splitlines())
         actual = execute(plan, selection)
-        self.assertEqual(json.loads(actual['selected-jobs']), ['wodiq-runtime-build','wodiq-management','wodiq-management-personas'])
+        self.assertEqual(json.loads(actual['selected-jobs']), ['wodiq-runtime-build','wodiq-management'])
         self.assertEqual(actual['selection-sha256'], hashlib.sha256(json.dumps(selection, sort_keys=True, separators=(',', ':')).encode()).hexdigest())
         bad_key = copy.deepcopy(selection)
         bad_key['jobs'][0]['job-key'] = 'arbitrary-command'
         for bad in [bad_key, {'schemaVersion': 1, 'jobs': selection['jobs'][1:]},
-                    {'schemaVersion': 1, 'jobs': selection['jobs'][::-1]}]:
+                    {'schemaVersion': 1, 'jobs': selection['jobs'][::-1]},
+                    {'schemaVersion': 1, 'jobs': [*selection['jobs'], {'job-key': 'wodiq-management-personas', 'plan': plan}]}]:
             with self.subTest(bad=bad), self.assertRaises(SystemExit): execute(plan, bad)
         with self.assertRaises(SystemExit): execute(plan, selection, 'true')
         malformed = copy.deepcopy(plan)
@@ -99,11 +101,15 @@ class WodiqCompactTests(unittest.TestCase):
         import textwrap
         script = textwrap.dedent(re.search(r"^          python3 - <<'PLAN'\n(.*?)^          PLAN$", WORKFLOW.read_text(), re.M | re.S).group(1))
         cases = json.loads((Path(__file__).parent / 'fixtures' / 'wodiq-step2-selection.json').read_text())['cases']
-        self.assertGreaterEqual(len(cases), 9)
+        self.assertGreaterEqual(len(cases), 10)
+        # Both tiers are covered: the full plan as a fast-tier PR and as a release candidate.
+        self.assertEqual({case['release'] for case in cases if case['plan']['proofs']['all']}, {True, False})
         for case in cases:
             selection = {'schemaVersion': 1, 'jobs': [{'job-key': key, 'plan': case['plan']} for key in case['keys']]}
-            release = 'true' if case['plan']['proofs']['all'] else 'false'
-            with self.subTest(paths=case['paths']), tempfile.TemporaryDirectory() as directory:
+            release = 'true' if case['release'] else 'false'
+            heavy = {'wodiq-api-c310', 'wodiq-api-proof-coach', 'wodiq-management-personas'}
+            if not case['release']: self.assertFalse(heavy & set(case['keys']), case['paths'])
+            with self.subTest(paths=case['paths'], release=release), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'output'
                 with patch.dict(os.environ, {'PLAN': json.dumps(case['plan']), 'SELECTION': json.dumps(selection),
                                             'RELEASE_CANDIDATE': release, 'GITHUB_OUTPUT': str(output)}, clear=True):

@@ -29,6 +29,18 @@ selected suites execute. A skipped job uses no hosted runner. Combining selectio
 and admission removes one short hosted execution per run; this is not a claim
 about invoice savings or Sanctuary operating costs.
 
+## Fast and full tier (3 December 2026)
+
+To keep GitHub-hosted minutes down, the preflight selects two tiers. A PR into
+`develop` runs the **fast tier**: the heavy proof jobs `wodiq-api-c310`,
+`wodiq-api-proof-coach` and `wodiq-management-personas` are left out, and the
+platform manifest skips its full-tier steps inside the remaining jobs. A release
+candidate (`develop` or `release/*` into `main`) runs the **full tier**: every
+selected job and step, exactly as before. The platform nightly also runs the
+full tier on `develop`. Nothing reaches `main` without the full tier. The
+preflight mirrors `bundleSelection(plan, { fullTier })` from wodiq-platform
+`scripts/ci/bundle-selection.mjs`; `RELEASE_CANDIDATE` is the tier input.
+
 ## Rollout boundary
 
 1. Run `make lint`, `make test`, and the compact workflow tests locally; review
