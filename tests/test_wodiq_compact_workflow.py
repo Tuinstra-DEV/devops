@@ -107,7 +107,8 @@ class WodiqCompactTests(unittest.TestCase):
         for case in cases:
             selection = {'schemaVersion': 1, 'jobs': [{'job-key': key, 'plan': case['plan']} for key in case['keys']]}
             release = 'true' if case['release'] else 'false'
-            heavy = {'wodiq-api-c310', 'wodiq-api-proof-coach', 'wodiq-management-personas'}
+            heavy = {'wodiq-api-c310', 'wodiq-api-proof-coach', 'wodiq-management-personas',
+                     'wodiq-api-unit-1', 'wodiq-api-unit-2', 'wodiq-api-proof-other'}
             if not case['release']: self.assertFalse(heavy & set(case['keys']), case['paths'])
             with self.subTest(paths=case['paths'], release=release), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'output'

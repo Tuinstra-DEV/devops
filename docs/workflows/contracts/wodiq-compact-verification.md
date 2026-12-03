@@ -33,7 +33,7 @@ about invoice savings or Sanctuary operating costs.
 
 To keep GitHub-hosted minutes down, the preflight selects two tiers. A PR into
 `develop` runs the **fast tier**: the heavy proof jobs `wodiq-api-c310`,
-`wodiq-api-proof-coach` and `wodiq-management-personas` are left out, and the
+`wodiq-api-proof-coach` and `wodiq-management-personas` are left out (and, since the second cut that day, also `wodiq-api-unit-1`, `wodiq-api-unit-2` and `wodiq-api-proof-other`: the PR gate is typecheck, build and contracts), and the
 platform manifest skips its full-tier steps inside the remaining jobs. A release
 candidate (`develop` or `release/*` into `main`) runs the **full tier**: every
 selected job and step, exactly as before. The platform nightly also runs the
