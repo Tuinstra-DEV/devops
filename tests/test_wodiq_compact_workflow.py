@@ -144,6 +144,111 @@ class WodiqCompactTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 case.execute_identity()
 
+    def test_release_pr_reuses_only_a_complete_green_nightly_on_the_exact_head_tree(self):
+        # CI minutes (3 Dec 2026): mirrors wodiq-platform scripts/ci/nightly-evidence.mjs.
+        import copy
+        import os
+        import textwrap
+        import urllib.request
+        script = textwrap.dedent(re.search(r"^          python3 - <<'IDENTITY'\n(.*?)^          IDENTITY$", WORKFLOW.read_text(), re.M | re.S).group(1))
+        required = ['Nightly plan', 'Nightly wodiq-runtime-build', 'Nightly wodiq-core', 'Nightly verdict'] + [
+            f'Nightly {key}' for key in KEYS if key not in ('wodiq-core', 'wodiq-migration', 'wodiq-runtime-build')]
+        tree = 'e' * 40
+
+        def scenario(mutate=lambda state: None, api_error_on=None):
+            case = legacy.TrustedVerificationWorkflowTests()
+            case.setUp()
+            self.addCleanup(case.doCleanups)
+            ref = 'release/platform-v1.0.7'
+            for head in (case.event['pull_request']['head'], case.pr['head']):
+                head['ref'] = ref
+            case.event['pull_request']['base']['ref'] = 'main'
+            case.pr['base']['ref'] = 'main'
+            case.run['head_branch'] = ref
+            case.ref['ref'] = 'refs/heads/' + ref
+            case.merge['tree'] = {'sha': tree}
+            repo = {'full_name': legacy.REPO}
+            state = {
+                'head': {'sha': legacy.SHA, 'tree': {'sha': tree}},
+                'run': {'id': 900, 'run_attempt': 1, 'conclusion': 'success', 'status': 'completed',
+                        'head_sha': legacy.SHA, 'path': '.github/workflows/nightly.yml', 'head_branch': 'develop',
+                        'event': 'schedule', 'repository': repo, 'head_repository': repo},
+                'jobs': [{'name': name, 'conclusion': 'success', 'run_id': 900, 'run_attempt': 1} for name in required],
+                'case': case,
+            }
+            mutate(state)
+            case.event_path.write_text(json.dumps(case.event))
+            case.output_path.write_text('')
+
+            def urlopen(request, timeout):
+                url = request.full_url
+                if api_error_on and api_error_on in url:
+                    raise OSError('simulated GitHub API outage')
+                if '/actions/workflows/nightly.yml/runs' in url:
+                    value = {'workflow_runs': [state['run']]}
+                elif '/actions/runs/900/attempts/1/jobs' in url:
+                    value = {'jobs': state['jobs']}
+                elif '/actions/runs/123' in url:
+                    value = case.run
+                elif '/pulls?state=open&head=' in url:
+                    value = case.open_prs
+                elif '/pulls/17' in url:
+                    value = case.pr
+                elif '/git/ref/heads/' in url:
+                    value = case.ref
+                elif f'/git/commits/{legacy.MERGE}' in url:
+                    value = case.merge
+                elif f'/git/commits/{legacy.SHA}' in url:
+                    value = state['head']
+                else:
+                    raise AssertionError(f'unexpected identity API path: {url}')
+                return legacy.FakeResponse(json.dumps(value).encode())
+            with patch.dict(os.environ, case.env, clear=True), patch.object(urllib.request, 'urlopen', side_effect=urlopen):
+                exec(compile(script, str(WORKFLOW), 'exec'), {'__name__': '__main__'})
+            return dict(line.split('=', 1) for line in case.output_path.read_text().splitlines())
+
+        self.assertEqual(scenario()['nightly-run'], '900')
+        dispatch = lambda state: state['run'].update(event='workflow_dispatch')
+        self.assertEqual(scenario(dispatch)['nightly-run'], '900')
+        negatives = {
+            'skipped proof job (unchanged-develop skip)': lambda state: state['jobs'][5].update(conclusion='skipped'),
+            'missing verdict job': lambda state: state['jobs'].pop(3),
+            'job from another attempt': lambda state: state['jobs'][0].update(run_attempt=2),
+            'merge tree differs from head tree': lambda state: state['head'].update(tree={'sha': 'f' * 40}),
+            'nightly on another branch': lambda state: state['run'].update(head_branch='feature/x'),
+            'nightly on another head': lambda state: state['run'].update(head_sha='d' * 40),
+            'red nightly': lambda state: state['run'].update(conclusion='failure'),
+            'pull_request event': lambda state: state['run'].update(event='pull_request'),
+            'PR into develop': lambda state: (state['case'].event['pull_request']['base'].update(ref='develop'),
+                                              state['case'].pr['base'].update(ref='develop')),
+        }
+        for name, mutate in negatives.items():
+            with self.subTest(name=name):
+                self.assertEqual(scenario(mutate)['nightly-run'], '')
+        self.assertEqual(scenario(api_error_on='nightly.yml')['nightly-run'], '')
+
+    def test_plan_contract_accepts_nightly_reuse_only_for_a_full_release_with_no_suites(self):
+        import os
+        import textwrap
+        script = textwrap.dedent(re.search(r"^          python3 - <<'PLAN'\n(.*?)^          PLAN$", WORKFLOW.read_text(), re.M | re.S).group(1))
+        cases = json.loads((Path(__file__).parent / 'fixtures' / 'wodiq-step2-selection.json').read_text())['cases']
+        full = next(case['plan'] for case in cases if case['plan']['proofs']['all'])
+        narrow = next(case['plan'] for case in cases if not case['plan']['proofs']['all'])
+        def execute(plan, keys, release, nightly):
+            selection = {'schemaVersion': 1, 'jobs': [{'job-key': key, 'plan': plan} for key in keys]}
+            with tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / 'output'
+                with patch.dict(os.environ, {'PLAN': json.dumps(plan), 'SELECTION': json.dumps(selection),
+                                            'RELEASE_CANDIDATE': release, 'NIGHTLY_RUN': nightly,
+                                            'GITHUB_OUTPUT': str(output)}, clear=True):
+                    exec(compile(script, str(WORKFLOW), 'exec'), {})
+                return json.loads(dict(line.split('=', 1) for line in output.read_text().splitlines())['selected-jobs'])
+        self.assertEqual(execute(full, [], 'true', '900'), [])
+        for keys, release, nightly, plan in [(KEYS, 'true', '900', full), ([], 'false', '900', full),
+                                              ([], 'true', '900', narrow), ([], 'true', 'abc', full)]:
+            with self.subTest(release=release, nightly=nightly, keys=len(keys)), self.assertRaises(SystemExit):
+                execute(plan, keys, release, nightly)
+
     def test_previous_multi_project_workflow_fixture_remains_exact(self):
         import hashlib
         fixture = ROOT / 'tests/fixtures/trusted-verification-before-wodiq-compact.yml'
