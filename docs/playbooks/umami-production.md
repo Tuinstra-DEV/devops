@@ -1,6 +1,6 @@
 # Umami op tuinstra-prod-01
 
-Dit draaiboek installeert Umami 3.3.1 met PostgreSQL 15 op
+Dit draaiboek installeert Umami 3.5.1 met PostgreSQL 15 op
 `tuinstra-prod-01`. Het publiceert alleen Caddy op poorten 80 en 443. De
 applicatie en database hebben geen hostpoorten.
 
@@ -17,7 +17,7 @@ applicatie en database hebben geen hostpoorten.
   `umami-retention.timer`.
 
 De image-referenties staan met immutable OCI-digests in de defaults van de
-Ansible-rol. De Umami-digest hoort bij tag `3.3.1`; de PostgreSQL-digest bij
+Ansible-rol. De Umami-digest hoort bij tag `3.5.1` (op 9 december 2026 bijgewerkt vanaf 3.3.1; migraties 25 tot en met 27); de PostgreSQL-digest bij
 `15-alpine` (PostgreSQL 15.19 op het moment van vastleggen).
 
 ## Retentie van actieve analyticsdata
@@ -26,15 +26,15 @@ De root-only job `/usr/local/sbin/tuinstra-umami-retention` verwijdert actieve
 analyticsdata die strikt ouder is dan 90 dagen. Records exact op de vaste cutoff
 blijven staan. Een `NULL`-datum is niet aantoonbaar binnen de termijn en wordt
 daarom verwijderd uit de gedateerde analyticstabellen. De job omvat saved
-replays, replay-chunks, heatmap-events, revenue, event- en session-data,
+replays, replay-chunks, heatmap-events, error-events, revenue, event- en session-data,
 session-links, website-events en daarna alleen oude sessions waarnaar geen van
 die tabellen nog verwijst. Account-, website-, team-, rapport-, segment-, board-,
-share-, link-, pixel- en applicatieconfiguratie worden nooit door deze job
+share-, link-, pixel-, annotatie-, API-key-, error-issue- en applicatieconfiguratie worden nooit door deze job
 verwijderd.
 
 De cutoff wordt eenmaal per run vastgelegd. Deletes lopen in transacties van
 maximaal 5.000 records. De job controleert vóór de eerste delete en vóór iedere
-batch het exacte Umami 3.3.1-/PostgreSQL 15-schema en stopt bij afwijking. Een
+batch het exacte Umami 3.5.1-/PostgreSQL 15-schema en stopt bij afwijking. Een
 hostlock en een PostgreSQL advisory lock voorkomen overlappende runs. De timer
 start dagelijks om 04:15 `Europe/Amsterdam`, na het back-upvenster, met maximaal
 15 minuten willekeurige vertraging en `Persistent=true` voor een gemiste run.

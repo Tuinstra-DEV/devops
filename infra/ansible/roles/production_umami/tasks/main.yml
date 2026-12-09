@@ -4,7 +4,7 @@
     that:
       - ansible_hostname == production_umami_expected_hostname
       - production_umami_domain is match('^[a-z0-9][a-z0-9.-]+[a-z0-9]$')
-      - production_umami_image is match('^ghcr\\.io/umami-software/umami:3\\.3\\.1@sha256:[a-f0-9]{64}$')
+      - production_umami_image is match('^ghcr\\.io/umami-software/umami:3\\.5\\.1@sha256:[a-f0-9]{64}$')
       - production_umami_postgres_image is match('^docker\\.io/library/postgres:15-alpine@sha256:[a-f0-9]{64}$')
       - production_umami_edge_network == (production_caddy_edge_network | default('tuinstra-edge'))
       - production_umami_retention_days | int == 90

@@ -61,7 +61,7 @@ BEGIN
 END;
 $lock$;
 
-CREATE OR REPLACE FUNCTION pg_temp.verify_umami_331_schema()
+CREATE OR REPLACE FUNCTION pg_temp.verify_umami_351_schema()
 RETURNS void
 LANGUAGE plpgsql
 AS $verify$
@@ -108,7 +108,10 @@ BEGIN
     '21_add_session_link',
     '22_add_2fa',
     '23_update_session_data',
-    '24_lowercase_username'
+    '24_lowercase_username',
+    '25_add_annotation',
+    '26_add_api_key',
+    '27_add_error_tracking'
   ]::text[] THEN
     RAISE EXCEPTION 'Umami retention schema verification failed';
   END IF;
@@ -120,6 +123,9 @@ BEGIN
       ('session_replay', 'replay_id', 'uuid', 'NO'),
       ('session_replay', 'session_id', 'uuid', 'NO'),
       ('session_replay', 'created_at', 'timestamp with time zone', 'YES'),
+      ('error_event', 'event_id', 'uuid', 'NO'),
+      ('error_event', 'session_id', 'uuid', 'NO'),
+      ('error_event', 'created_at', 'timestamp with time zone', 'NO'),
       ('heatmap_event', 'heatmap_event_id', 'uuid', 'NO'),
       ('heatmap_event', 'session_id', 'uuid', 'NO'),
       ('heatmap_event', 'created_at', 'timestamp with time zone', 'NO'),
@@ -158,7 +164,7 @@ BEGIN
 END;
 $verify$;
 
-SELECT pg_temp.verify_umami_331_schema() \g /dev/null
+SELECT pg_temp.verify_umami_351_schema() \g /dev/null
 
 CREATE TEMP TABLE retention_context (
   cutoff timestamptz NOT NULL
@@ -175,6 +181,7 @@ VALUES
   ('session_replay_saved'),
   ('session_replay'),
   ('heatmap_event'),
+  ('error_event'),
   ('revenue'),
   ('event_data'),
   ('session_data'),
@@ -197,6 +204,11 @@ UPDATE retention_counts SET affected_count = (
   SELECT count(*) FROM heatmap_event, retention_context
    WHERE created_at IS NULL OR created_at < cutoff
 ) WHERE table_name = 'heatmap_event';
+
+UPDATE retention_counts SET affected_count = (
+  SELECT count(*) FROM error_event, retention_context
+   WHERE created_at IS NULL OR created_at < cutoff
+) WHERE table_name = 'error_event';
 
 UPDATE retention_counts SET affected_count = (
   SELECT count(*)
@@ -299,6 +311,12 @@ UPDATE retention_counts SET affected_count = (
           AND child.created_at IS NOT NULL
           AND child.created_at >= cutoff
      )
+     AND NOT EXISTS (
+       SELECT 1 FROM error_event child
+        WHERE child.session_id = item.session_id
+          AND child.created_at IS NOT NULL
+          AND child.created_at >= cutoff
+     )
 ) WHERE table_name = 'session';
 \else
 CREATE OR REPLACE PROCEDURE pg_temp.apply_umami_retention()
@@ -310,7 +328,7 @@ DECLARE
   revenue_deleted bigint;
 BEGIN
   LOOP
-    PERFORM pg_temp.verify_umami_331_schema();
+    PERFORM pg_temp.verify_umami_351_schema();
     WITH doomed AS MATERIALIZED (
       SELECT item.ctid
         FROM session_replay_saved item, retention_context
@@ -330,7 +348,7 @@ BEGIN
   END LOOP;
 
   LOOP
-    PERFORM pg_temp.verify_umami_331_schema();
+    PERFORM pg_temp.verify_umami_351_schema();
     WITH doomed AS MATERIALIZED (
       SELECT item.ctid
         FROM session_replay item, retention_context
@@ -350,7 +368,7 @@ BEGIN
   END LOOP;
 
   LOOP
-    PERFORM pg_temp.verify_umami_331_schema();
+    PERFORM pg_temp.verify_umami_351_schema();
     WITH doomed AS MATERIALIZED (
       SELECT item.ctid
         FROM heatmap_event item, retention_context
@@ -370,7 +388,27 @@ BEGIN
   END LOOP;
 
   LOOP
-    PERFORM pg_temp.verify_umami_331_schema();
+    PERFORM pg_temp.verify_umami_351_schema();
+    WITH doomed AS MATERIALIZED (
+      SELECT item.ctid
+        FROM error_event item, retention_context
+       WHERE item.created_at IS NULL OR item.created_at < cutoff
+       LIMIT {{ production_umami_retention_batch_size }}
+       FOR UPDATE OF item SKIP LOCKED
+    ), deleted AS (
+      DELETE FROM error_event item USING doomed
+       WHERE item.ctid = doomed.ctid
+       RETURNING 1
+    )
+    SELECT count(*) INTO rows_deleted FROM deleted;
+    UPDATE retention_counts SET affected_count = affected_count + rows_deleted
+     WHERE table_name = 'error_event';
+    COMMIT;
+    EXIT WHEN rows_deleted = 0;
+  END LOOP;
+
+  LOOP
+    PERFORM pg_temp.verify_umami_351_schema();
     WITH doomed AS MATERIALIZED (
       SELECT item.ctid
         FROM revenue item, retention_context
@@ -401,7 +439,7 @@ BEGIN
   END LOOP;
 
   LOOP
-    PERFORM pg_temp.verify_umami_331_schema();
+    PERFORM pg_temp.verify_umami_351_schema();
     WITH doomed AS MATERIALIZED (
       SELECT item.ctid
         FROM event_data item, retention_context
@@ -432,7 +470,7 @@ BEGIN
   END LOOP;
 
   LOOP
-    PERFORM pg_temp.verify_umami_331_schema();
+    PERFORM pg_temp.verify_umami_351_schema();
     WITH doomed AS MATERIALIZED (
       SELECT item.ctid
         FROM session_data item, retention_context
@@ -457,7 +495,7 @@ BEGIN
   END LOOP;
 
   LOOP
-    PERFORM pg_temp.verify_umami_331_schema();
+    PERFORM pg_temp.verify_umami_351_schema();
     WITH doomed AS MATERIALIZED (
       SELECT item.ctid
         FROM session_link item, retention_context
@@ -482,7 +520,7 @@ BEGIN
   END LOOP;
 
   LOOP
-    PERFORM pg_temp.verify_umami_331_schema();
+    PERFORM pg_temp.verify_umami_351_schema();
     WITH doomed AS MATERIALIZED (
       SELECT item.ctid, item.event_id
         FROM website_event item, retention_context
@@ -518,7 +556,7 @@ BEGIN
   END LOOP;
 
   LOOP
-    PERFORM pg_temp.verify_umami_331_schema();
+    PERFORM pg_temp.verify_umami_351_schema();
     WITH doomed AS MATERIALIZED (
       SELECT item.ctid
         FROM session item, retention_context
@@ -541,6 +579,9 @@ BEGIN
          AND NOT EXISTS (
            SELECT 1 FROM heatmap_event child WHERE child.session_id = item.session_id
          )
+         AND NOT EXISTS (
+           SELECT 1 FROM error_event child WHERE child.session_id = item.session_id
+         )
        LIMIT {{ production_umami_retention_batch_size }}
        FOR UPDATE OF item SKIP LOCKED
     ), deleted AS (
@@ -555,7 +596,7 @@ BEGIN
     EXIT WHEN rows_deleted = 0;
   END LOOP;
 
-  PERFORM pg_temp.verify_umami_331_schema();
+  PERFORM pg_temp.verify_umami_351_schema();
 END;
 $cleanup$;
 
