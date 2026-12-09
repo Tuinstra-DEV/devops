@@ -32,7 +32,7 @@ fi
 
 if [[ $# -eq 4 ]]; then
   case "$action:$app:$production_host" in
-    deploy:site-marcel:tuinstra-prod-01|deploy:site-tuinstra:tuinstra-prod-01|deploy:wodiq-site:tuinstra-prod-01) ;;
+    deploy:site-marcel:tuinstra-prod-01|deploy:site-tuinstra:tuinstra-prod-01|deploy:wodiq-site:tuinstra-prod-01|deploy:nibblenotch-site:tuinstra-prod-01) ;;
     *) echo "website release is unavailable for this application" >&2; exit 64 ;;
   esac
   if [[ ! "$3" =~ ^[0-9a-f]{40}$ || ! "$4" =~ ^sha256:[0-9a-f]{64}$ ]]; then

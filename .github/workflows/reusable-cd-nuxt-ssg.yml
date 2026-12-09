@@ -133,7 +133,7 @@ jobs:
           test "$RESTRICTED" = true
           test "$GITHUB_REF" = refs/heads/main
           case "${GITHUB_REPOSITORY,,}:$SERVICE" in
-            tuinstra-dev/marcel-site:site-marcel|tuinstra-dev/tuinstra-site:site-tuinstra|tuinstra-dev/wodiq-site:wodiq-site) ;;
+            tuinstra-dev/marcel-site:site-marcel|tuinstra-dev/tuinstra-site:site-tuinstra|tuinstra-dev/wodiq-site:wodiq-site|tuinstra-dev/nibblenotch-site:nibblenotch-site) ;;
             *) echo "Repository is not the source for this production website" >&2; exit 1 ;;
           esac
           test "$IMAGE" = "ghcr.io/tuinstra-dev/$SERVICE"

@@ -11,6 +11,7 @@ all:
             - site-marcel
             - wodiq-site
             - umami
+            - nibblenotch-site
           production_admin_public_key_file: /Users/marceltuinstra/.ssh/id_ed25519_marcel.pub
           production_deploy_public_key_file: /Users/marceltuinstra/.ssh/id_ed25519_tuinstra_prod_01_deploy.pub
           production_caddy_enable_https: true
