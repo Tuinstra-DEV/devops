@@ -2,9 +2,10 @@
 
 ## Scope and source of truth
 
-The three independently pinned website stacks are `wodiq-site` (`wodiq.nl`,
-existing alias `www.wodiq.nl`), `site-marcel` (`marcel.tuinstra.dev`) and
-`site-tuinstra` (`tuinstra.dev`). The former fourth stack, `site-openairco`
+The four independently pinned website stacks are `wodiq-site` (`wodiq.nl`,
+existing alias `www.wodiq.nl`), `site-marcel` (`marcel.tuinstra.dev`),
+`site-tuinstra` (`tuinstra.dev`) and `nibblenotch-site` (`nibblenotch.app`,
+added 9 December 2026 from the public `Tuinstra-DEV/nibblenotch-site` repository). The former fourth stack, `site-openairco`
 (`openairco.tuinstra.dev`), was removed on 15 November 2026 together with its
 repository, images and DNS record.
 They run on Hetzner CX23 `tuinstra-prod-01`, provider server165555177,
@@ -58,8 +59,8 @@ The first command installs only a private candidate/helper and validates; it
 does not activate routes. Ansible `--check` alone is not executed Caddy proof.
 The root-only helper holds the existing host operation lock and refuses restore
 maintenance. It copies all existing Caddy routes into an isolated candidate,
-validates with the active immutable Caddy image, and writes only the three named
-files. The sandbox has no network or host ports, a read-only root, private tmpfs
+validates with the active immutable Caddy image, and writes only the named
+website files. The sandbox has no network or host ports, a read-only root, private tmpfs
 and only NET_BIND_SERVICE (required by the official binary's file capability).
 It preserves the global config and unrelated Umami/Status routes. Live activation
 backs up the previous routes and checksum manifest before atomic replacement;

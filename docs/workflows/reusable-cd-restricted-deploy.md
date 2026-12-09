@@ -19,7 +19,7 @@ defaults.
 ## Immutable website activation on VPS01
 
 The Nuxt/static reusable workflow can use `activate_website_digest: true`
-together with `restricted_deploy: true` for Marcel, WODIQ and Tuinstra sites.
+together with `restricted_deploy: true` for the Marcel, WODIQ, Tuinstra and NibbleNotch sites.
 The workflow requires the repository's current `main` commit and hands over
 the scanned GHCR manifest digest and source SHA. Keep the caller's concurrency
 group and disable cancellation of in-progress deploys.

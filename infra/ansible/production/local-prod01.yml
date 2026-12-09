@@ -11,6 +11,7 @@ all:
             - site-marcel
             - wodiq-site
             - umami
+            - nibblenotch-site
           production_admin_public_key_file: /etc/tuinstra-profile-executor/hosts/tuinstra-prod-01/admin.pub
           production_deploy_public_key_file: /etc/tuinstra-profile-executor/hosts/tuinstra-prod-01/deploy.pub
           production_caddy_enable_https: true

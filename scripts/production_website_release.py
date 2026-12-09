@@ -13,6 +13,7 @@ HOSTS = {
     "wodiq-site": "wodiq.nl",
     "site-marcel": "marcel.tuinstra.dev",
     "site-tuinstra": "tuinstra.dev",
+    "nibblenotch-site": "nibblenotch.app",
 }
 
 

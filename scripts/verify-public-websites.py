@@ -6,7 +6,7 @@ import ssl
 import urllib.error
 import urllib.request
 
-HOSTS = ("wodiq.nl", "www.wodiq.nl", "marcel.tuinstra.dev", "tuinstra.dev")
+HOSTS = ("wodiq.nl", "www.wodiq.nl", "marcel.tuinstra.dev", "tuinstra.dev", "nibblenotch.app")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

@@ -4,7 +4,7 @@
   become: true
   vars:
     production_website_release_keys: {}
-    production_website_release_apps: [site-marcel, site-tuinstra, wodiq-site]
+    production_website_release_apps: [site-marcel, site-tuinstra, wodiq-site, nibblenotch-site]
     production_deploy_user: deploy
     production_deploy_group: deploy
   tasks:
