@@ -6,7 +6,10 @@ import ssl
 import urllib.error
 import urllib.request
 
-HOSTS = ("wodiq.nl", "www.wodiq.nl", "marcel.tuinstra.dev", "tuinstra.dev", "nibblenotch.app")
+HOSTS = ("wodiq.nl", "www.wodiq.nl", "marcel.tuinstra.dev", "tuinstra.dev", "nibblenotch.app",
+         "www.nibblenotch.app")
+# Aliases that permanently redirect HTTPS to their canonical host.
+CANONICAL = {"www.nibblenotch.app": "https://nibblenotch.app/"}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -31,6 +34,10 @@ def verify(host):
                 if scheme == "http":
                     checks = {"redirect_status": response.code in (301, 308),
                               "https_destination": headers.get("Location") == f"https://{host}/"}
+                elif host in CANONICAL:
+                    checks = {"permanent_redirect": response.code == 301,
+                              "canonical_destination": headers.get("Location") == CANONICAL[host],
+                              "hsts": "max-age=31536000" in headers.get("Strict-Transport-Security", "")}
                 else:
                     checks = {"status": response.code == 200,
                               "hsts": "max-age=31536000" in headers.get("Strict-Transport-Security", ""),

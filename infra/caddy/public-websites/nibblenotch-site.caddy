@@ -8,3 +8,9 @@ nibblenotch.app {
 	}
 	reverse_proxy nibblenotch-site:80
 }
+
+# The www alias redirects permanently to the canonical host, keeping path and query.
+www.nibblenotch.app {
+	header >Strict-Transport-Security "max-age=31536000"
+	redir https://nibblenotch.app{uri} permanent
+}
