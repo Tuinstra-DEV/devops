@@ -7,7 +7,7 @@ role="$repo_root/infra/ansible/roles/production_umami"
 bash -n "$repo_root/scripts/production-umami"
 grep -q '^#!/usr/bin/env bash$' "$repo_root/scripts/production-umami"
 
-grep -q 'ghcr.io/umami-software/umami:3.3.1@sha256:' "$role/defaults/main.yml"
+grep -q 'ghcr.io/umami-software/umami:3.5.1@sha256:' "$role/defaults/main.yml"
 grep -q 'docker.io/library/postgres:15-alpine@sha256:' "$role/defaults/main.yml"
 grep -q 'TWO_FACTOR_ENCRYPTION_KEY=' "$role/templates/umami.env.j2"
 grep -q '/api/admin/2fa/global' "$role/templates/admin-bootstrap.mjs.j2"

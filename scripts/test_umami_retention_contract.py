@@ -18,24 +18,27 @@ VERIFY = (ROLE / "tasks/verify.yml").read_text(encoding="utf-8")
 class UmamiRetentionContractTest(unittest.TestCase):
     def test_runner_is_fail_closed_and_schema_pinned(self) -> None:
         self.assertIn("psql -X --set=ON_ERROR_STOP=1", RUNNER)
-        self.assertIn("verify_umami_331_schema", RUNNER)
-        self.assertIn("24_lowercase_username", RUNNER)
+        self.assertIn("verify_umami_351_schema", RUNNER)
+        self.assertNotIn("verify_umami_331_schema", RUNNER)
+        for migration in ("24_lowercase_username", "25_add_annotation", "26_add_api_key", "27_add_error_tracking"):
+            self.assertIn(f"'{migration}'", RUNNER)
+        self.assertIn("('error_event', 'session_id', 'uuid', 'NO')", RUNNER)
         self.assertIn("server_version_num", RUNNER)
         self.assertIn("schema verification failed", RUNNER)
         self.assertGreaterEqual(
-            RUNNER.count("PERFORM pg_temp.verify_umami_331_schema();"), 10
+            RUNNER.count("PERFORM pg_temp.verify_umami_351_schema();"), 11
         )
 
     def test_runner_has_fixed_cutoff_bounded_batches_and_dry_run(self) -> None:
         self.assertEqual(RUNNER.count("CREATE TEMP TABLE retention_context"), 1)
         self.assertEqual(
-            RUNNER.count("LIMIT {{ production_umami_retention_batch_size }}"), 9
+            RUNNER.count("LIMIT {{ production_umami_retention_batch_size }}"), 10
         )
         self.assertIn("readonly retention_days={{ production_umami_retention_days }}", RUNNER)
         self.assertIn("--check) mode=check", RUNNER)
         self.assertIn("\\if :dry_run", RUNNER)
         self.assertNotIn("created_at <= cutoff", RUNNER)
-        self.assertGreaterEqual(RUNNER.count("created_at IS NULL"), 9)
+        self.assertGreaterEqual(RUNNER.count("created_at IS NULL"), 10)
 
     def test_only_analytics_tables_are_deleted(self) -> None:
         delete_targets = set(
@@ -44,6 +47,7 @@ class UmamiRetentionContractTest(unittest.TestCase):
         self.assertEqual(
             delete_targets,
             {
+                "error_event",
                 "event_data",
                 "heatmap_event",
                 "revenue",
@@ -66,6 +70,10 @@ class UmamiRetentionContractTest(unittest.TestCase):
             "link",
             "pixel",
             "app_setting",
+            "annotation",
+            "api_key",
+            "error_issue",
+            "error_rate_limit",
         ):
             self.assertNotRegex(RUNNER, rf"DELETE FROM\s+{protected}\b")
 
@@ -80,6 +88,7 @@ class UmamiRetentionContractTest(unittest.TestCase):
             "session_link",
             "session_replay",
             "heatmap_event",
+            "error_event",
         ):
             self.assertIn(
                 f"SELECT 1 FROM {child} child WHERE child.session_id = item.session_id",
