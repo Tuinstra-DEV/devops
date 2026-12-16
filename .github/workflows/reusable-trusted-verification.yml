@@ -268,22 +268,27 @@ jobs:
           # CI minutes (3 Dec 2026): the heavy proof jobs, the API unit shards and the light
           # HTTP proof run in the full tier only (release candidates here, plus the platform
           # nightly); a PR into develop runs the fast tier (typecheck, build, contracts).
+          # CI budget B3 (16 Dec 2026): the fast tier is ONE job, wodiq-fast, selected when any
+          # of the six former fast jobs would have been; the full tier keeps the twelve keys.
           full = os.environ["RELEASE_CANDIDATE"] == "true"
           coach = p["proofs"]["all"] or p["proofs"]["api"] or p["proofs"]["coach"]
           personas = p["proofs"]["all"] or p["proofs"]["management"] or p["proofs"]["managementAuth"]
-          keys = [key for key,active in (
-              ("wodiq-core", p["core"] or p["client"]),
-              ("wodiq-migration", p["migration"]),
-              ("wodiq-runtime-build", any(p["builds"].values())),
-              ("wodiq-api-unit-1", p["api"] and full),
-              ("wodiq-api-unit-2", p["api"] and full),
-              ("wodiq-api-isolation", p["api"]),
-              ("wodiq-api-c310", p["api"] and coach and full),
-              ("wodiq-api-proof-coach", p["api"] and coach and full),
-              ("wodiq-api-proof-other", p["api"] and full),
-              ("wodiq-management", p["management"]),
-              ("wodiq-management-personas", p["management"] and personas and full),
-              ("wodiq-worker", p["worker"])) if active]
+          if full:
+              keys = [key for key,active in (
+                  ("wodiq-core", p["core"] or p["client"]),
+                  ("wodiq-migration", p["migration"]),
+                  ("wodiq-runtime-build", any(p["builds"].values())),
+                  ("wodiq-api-unit-1", p["api"]),
+                  ("wodiq-api-unit-2", p["api"]),
+                  ("wodiq-api-isolation", p["api"]),
+                  ("wodiq-api-c310", p["api"] and coach),
+                  ("wodiq-api-proof-coach", p["api"] and coach),
+                  ("wodiq-api-proof-other", p["api"]),
+                  ("wodiq-management", p["management"]),
+                  ("wodiq-management-personas", p["management"] and personas),
+                  ("wodiq-worker", p["worker"])) if active]
+          else:
+              keys = ["wodiq-fast"] if any(p[k] for k in checks) or any(p["builds"].values()) else []
           # A release candidate with a verified green nightly on its exact head runs no suite.
           reuse = os.environ.get("NIGHTLY_RUN", "")
           require(reuse == "" or (re.fullmatch(r"[1-9][0-9]*", reuse) and full and p["proofs"]["all"]), "nightly reuse")
@@ -301,6 +306,54 @@ jobs:
         run: npm run test:ci-workflow
       - name: Scan source for embedded secrets
         run: npm run scan:secrets
+
+  # CI budget B3 (16 Dec 2026, wodiq-platform plan 2026-12-16-ci-binnen-budget-30): the whole
+  # fast tier (PR into develop) in one job. One checkout, one npm ci and one Prisma client; it
+  # runs the fast steps of every selected suite (wodiq-platform runFastJob, all suites to the end)
+  # and never downloads the runtime artifact. The twelve jobs below are the full tier.
+  wodiq-fast:
+    name: wodiq-fast verification
+    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && contains(fromJSON(needs.preflight.outputs.selected-jobs || '[]'), 'wodiq-fast') }}
+    runs-on: ${{ fromJSON(needs.preflight.outputs.medium-runner) }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      verified: ${{ steps.trusted.outputs.verified || steps.hosted.outputs.verified }}
+      route: ${{ needs.preflight.outputs.trusted }}
+    env:
+      CI_PLAN: ${{ needs.preflight.outputs.plan }}
+      CI_SOURCE_SHA: ${{ needs.preflight.outputs.source-sha }}
+      CI_RUN_ID: ${{ github.run_id }}
+      CI_RUN_ATTEMPT: ${{ github.run_attempt }}
+    steps:
+      - name: Run fixed trusted wodiq-fast adapter
+        if: needs.preflight.outputs.trusted == 'true'
+        id: trusted
+        uses: Tuinstra-DEV/devops/.github/actions/trusted-bundle-trusted@7c284a1b4405d844e581ad369b754885ab2415cc
+        with:
+          job-key: wodiq-fast
+          source-sha: ${{ needs.preflight.outputs.source-sha }}
+          node-version: '24'
+          pnpm-version: ''
+          php-version: ''
+          php-extensions: ''
+          runtime-download: 'false'
+          gate-frontend-output: 'false'
+      - name: Run fixed hosted wodiq-fast adapter
+        if: needs.preflight.outputs.trusted == 'false'
+        id: hosted
+        uses: Tuinstra-DEV/devops/.github/actions/trusted-bundle-hosted@7c284a1b4405d844e581ad369b754885ab2415cc
+        with:
+          job-key: wodiq-fast
+          source-sha: ${{ needs.preflight.outputs.source-sha }}
+          node-version: '24'
+          pnpm-version: ''
+          php-version: ''
+          php-extensions: ''
+          runtime-download: 'false'
+          gate-frontend-output: 'false'
 
   wodiq-core:
     name: wodiq-core verification
