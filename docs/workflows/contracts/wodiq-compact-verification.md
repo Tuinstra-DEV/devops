@@ -41,6 +41,25 @@ full tier on `develop`. Nothing reaches `main` without the full tier. The
 preflight mirrors `bundleSelection(plan, { fullTier })` from wodiq-platform
 `scripts/ci/bundle-selection.mjs`; `RELEASE_CANDIDATE` is the tier input.
 
+## One fast-tier job, `wodiq-fast` (16 December 2026)
+
+CI budget B3 (wodiq-platform `docs/plans/2026-12-16-ci-binnen-budget-30.md`): the
+fast tier is no longer six jobs (core, migration, runtime build, API isolation,
+Management, Worker) but **one job, `wodiq-fast`**. It does one checkout, one
+`npm ci` and one Prisma client, then runs the fast-tier steps of exactly the
+suites those six jobs selected. Every suite runs to the end even after another
+suite failed; the job then fails with one annotation per red suite. The runtime
+artifact is not uploaded or downloaded in the fast tier (nothing consumed it).
+
+The preflight mirror selects `["wodiq-fast"]` for a PR into `develop` with any
+selected check or build, `[]` for a documentation-only PR, and the unchanged
+twelve-key topology for a release candidate. `wodiq-fast` is never selected in the
+full tier, and the twelve keys are never selected in the fast tier; the platform's
+`check-bundle-results.mjs` requires every unselected job to be `skipped`. A pin
+without `wodiq-fast`, or a platform without it, therefore fails closed. Required
+checks are unchanged: only `Workspace baseline` is required. The check run
+`Platform verification / wodiq-fast verification` is new and not required.
+
 ## Release reuse of a green nightly (3 December 2026)
 
 A release PR (`release/platform-v*` into `main`) does not rerun the full tier when

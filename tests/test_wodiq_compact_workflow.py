@@ -11,7 +11,9 @@ from tests import test_trusted_verification_workflow as legacy
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / '.github/workflows/reusable-trusted-verification.yml'
-# CI speed step 2 job topology (wodiq-platform scripts/ci/bundle-selection.mjs).
+# CI speed step 2 job topology (wodiq-platform scripts/ci/bundle-selection.mjs). CI budget B3
+# (16 Dec 2026): wodiq-fast is the whole fast tier; KEYS are the twelve full-tier jobs.
+FAST = 'wodiq-fast'
 KEYS = ['wodiq-core', 'wodiq-runtime-build', 'wodiq-migration', 'wodiq-api-unit-1', 'wodiq-api-unit-2',
         'wodiq-api-isolation', 'wodiq-api-c310', 'wodiq-api-proof-coach', 'wodiq-api-proof-other',
         'wodiq-management', 'wodiq-management-personas', 'wodiq-worker']
@@ -30,8 +32,8 @@ class WodiqCompactTests(unittest.TestCase):
                 'builds': {'api': True, 'management': True, 'worker': False},
                 'proofs': dict.fromkeys(['all','api','management','worker','activity','coach','managementAuth','garmin'], False)}
         plan['management'] = plan['proofs']['management'] = True
-        # Fast tier (PR into develop): the heavy Management personas job is left out.
-        selection = {'schemaVersion': 1, 'jobs': [{'job-key': key, 'plan': plan} for key in ['wodiq-runtime-build','wodiq-management']]}
+        # Fast tier (PR into develop, B3): exactly the one job wodiq-fast.
+        selection = {'schemaVersion': 1, 'jobs': [{'job-key': FAST, 'plan': plan}]}
         def execute(p, s, release='false'):
             with tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'output'
@@ -40,23 +42,24 @@ class WodiqCompactTests(unittest.TestCase):
                     exec(compile(script, str(WORKFLOW), 'exec'), {})
                 return dict(line.split('=', 1) for line in output.read_text().splitlines())
         actual = execute(plan, selection)
-        self.assertEqual(json.loads(actual['selected-jobs']), ['wodiq-runtime-build','wodiq-management'])
+        self.assertEqual(json.loads(actual['selected-jobs']), [FAST])
         self.assertEqual(actual['selection-sha256'], hashlib.sha256(json.dumps(selection, sort_keys=True, separators=(',', ':')).encode()).hexdigest())
         bad_key = copy.deepcopy(selection)
         bad_key['jobs'][0]['job-key'] = 'arbitrary-command'
-        for bad in [bad_key, {'schemaVersion': 1, 'jobs': selection['jobs'][1:]},
-                    {'schemaVersion': 1, 'jobs': selection['jobs'][::-1]},
-                    {'schemaVersion': 1, 'jobs': [*selection['jobs'], {'job-key': 'wodiq-management-personas', 'plan': plan}]}]:
+        old_fast = {'schemaVersion': 1, 'jobs': [{'job-key': key, 'plan': plan} for key in ['wodiq-runtime-build','wodiq-management']]}
+        for bad in [bad_key, {'schemaVersion': 1, 'jobs': []}, old_fast,
+                    {'schemaVersion': 1, 'jobs': [*selection['jobs'], *selection['jobs']]},
+                    {'schemaVersion': 1, 'jobs': [*selection['jobs'], {'job-key': 'wodiq-management', 'plan': plan}]}]:
             with self.subTest(bad=bad), self.assertRaises(SystemExit): execute(plan, bad)
         with self.assertRaises(SystemExit): execute(plan, selection, 'true')
         malformed = copy.deepcopy(plan)
         malformed['builds']['api'] = False
         with self.assertRaises(SystemExit): execute(malformed, selection)
 
-    def test_only_preflight_and_the_twelve_fixed_step2_suites_exist(self):
+    def test_only_preflight_wodiq_fast_and_the_twelve_fixed_step2_suites_exist(self):
         source = WORKFLOW.read_text()
         self.assertEqual(re.findall(r'^  ([a-z][a-z0-9-]*):$', source.split('jobs:\n', 1)[1], re.M),
-                         ['preflight', *KEYS])
+                         ['preflight', FAST, *KEYS])
         self.assertNotIn('CI_API_SHARD', source)  # devops main's unused 36d8ad15 matrix stays out
         self.assertNotIn('matrix:', source)  # one job per key: bundle results are per job, never a collapsed matrix
         self.assertNotIn('tracker-', source)
@@ -66,7 +69,7 @@ class WodiqCompactTests(unittest.TestCase):
         self.assertIn('npm run scan:secrets', source)
         self.assertIn('--release-candidate', source)
         self.assertIn('fetch-depth: 0', source)
-        for key in KEYS:
+        for key in [FAST, *KEYS]:
             block = source.split(f'  {key}:\n', 1)[1].split('\n  wodiq-', 1)[0]
             self.assertIn(f'job-key: {key}\n', block)
             self.assertIn(f"contains(fromJSON(needs.preflight.outputs.selected-jobs || '[]'), '{key}')", block)
@@ -109,7 +112,9 @@ class WodiqCompactTests(unittest.TestCase):
             release = 'true' if case['release'] else 'false'
             heavy = {'wodiq-api-c310', 'wodiq-api-proof-coach', 'wodiq-management-personas',
                      'wodiq-api-unit-1', 'wodiq-api-unit-2', 'wodiq-api-proof-other'}
-            if not case['release']: self.assertFalse(heavy & set(case['keys']), case['paths'])
+            if not case['release']: self.assertIn(case['keys'], ([], [FAST]), case['paths'])
+            else: self.assertNotIn(FAST, case['keys'])
+            self.assertFalse(heavy & set(case['keys']) and not case['release'], case['paths'])
             with self.subTest(paths=case['paths'], release=release), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / 'output'
                 with patch.dict(os.environ, {'PLAN': json.dumps(case['plan']), 'SELECTION': json.dumps(selection),

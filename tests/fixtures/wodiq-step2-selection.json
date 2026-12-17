@@ -1,5 +1,5 @@
 {
- "source": "wodiq-platform scripts/ci/bundle-selection.mjs (chore/ci-pr-gate: PR gate = typecheck, build, contracts; full tier for release candidates)",
+ "source": "wodiq-platform scripts/ci/bundle-selection.mjs (chore/ci-fast-tier-one-job, B3: the fast tier is the one job wodiq-fast; full tier for release candidates)",
  "cases": [
   {
    "paths": [
@@ -31,12 +31,7 @@
     }
    },
    "keys": [
-    "wodiq-core",
-    "wodiq-migration",
-    "wodiq-runtime-build",
-    "wodiq-api-isolation",
-    "wodiq-management",
-    "wodiq-worker"
+    "wodiq-fast"
    ]
   },
   {
@@ -113,9 +108,7 @@
     }
    },
    "keys": [
-    "wodiq-core",
-    "wodiq-runtime-build",
-    "wodiq-api-isolation"
+    "wodiq-fast"
    ]
   },
   {
@@ -148,9 +141,7 @@
     }
    },
    "keys": [
-    "wodiq-core",
-    "wodiq-runtime-build",
-    "wodiq-api-isolation"
+    "wodiq-fast"
    ]
   },
   {
@@ -183,9 +174,7 @@
     }
    },
    "keys": [
-    "wodiq-core",
-    "wodiq-runtime-build",
-    "wodiq-api-isolation"
+    "wodiq-fast"
    ]
   },
   {
@@ -218,11 +207,7 @@
     }
    },
    "keys": [
-    "wodiq-core",
-    "wodiq-runtime-build",
-    "wodiq-api-isolation",
-    "wodiq-management",
-    "wodiq-worker"
+    "wodiq-fast"
    ]
   },
   {
@@ -255,8 +240,7 @@
     }
    },
    "keys": [
-    "wodiq-runtime-build",
-    "wodiq-management"
+    "wodiq-fast"
    ]
   },
   {
@@ -289,8 +273,7 @@
     }
    },
    "keys": [
-    "wodiq-runtime-build",
-    "wodiq-management"
+    "wodiq-fast"
    ]
   },
   {
@@ -323,8 +306,7 @@
     }
    },
    "keys": [
-    "wodiq-runtime-build",
-    "wodiq-worker"
+    "wodiq-fast"
    ]
   },
   {
@@ -357,9 +339,39 @@
     }
    },
    "keys": [
-    "wodiq-runtime-build",
-    "wodiq-management"
+    "wodiq-fast"
    ]
+  },
+  {
+   "paths": [
+    "README.md"
+   ],
+   "release": false,
+   "plan": {
+    "version": 3,
+    "core": false,
+    "migration": false,
+    "api": false,
+    "management": false,
+    "worker": false,
+    "client": false,
+    "builds": {
+     "api": false,
+     "management": false,
+     "worker": false
+    },
+    "proofs": {
+     "all": false,
+     "api": false,
+     "management": false,
+     "worker": false,
+     "activity": false,
+     "coach": false,
+     "managementAuth": false,
+     "garmin": false
+    }
+   },
+   "keys": []
   }
  ]
 }
