@@ -60,18 +60,17 @@ without `wodiq-fast`, or a platform without it, therefore fails closed. Required
 checks are unchanged: only `Workspace baseline` is required. The check run
 `Platform verification / wodiq-fast verification` is new and not required.
 
-## Release reuse of a green full run (3 December 2026, widened 18 December 2026)
+## Release reuse of a green release run (3 December 2026, changed 18 December 2026)
 
-A release PR (`release/platform-v*` into `main`) does not rerun the full tier when
-its exact head already passed a complete green **full run** and the tested merge tree
-equals the head tree. A full run is either a nightly on `develop` (`schedule` or
-`workflow_dispatch`) whose every required job succeeded in that attempt (so not the
-unchanged-develop skip), or (CI budget B2) a `ci.yml` pull-request run from a
-`release/platform-v*` branch whose twelve full-tier jobs, `Workspace baseline` and
-`Release candidate verdict` all succeeded in that attempt. The preflight then outputs
-`reuse-run` and selects no suite. The platform's `Release candidate verdict` job and
-`Workspace baseline` re-verify that run with `scripts/ci/nightly-evidence.mjs`. Any API
-error or doubt means no reuse.
+Since CI budget B2 a release is verified on its own code: a release PR
+(`release/platform-v*` into `main`) **never reuses a nightly** any more, even a green
+one on the same commit. It reuses only a green `ci.yml` pull-request run from a
+`release/platform-v*` branch on its exact head whose twelve full-tier jobs,
+`Workspace baseline` and `Release candidate verdict` all succeeded in that attempt
+(for example after closing and reopening the PR), and only when the tested merge tree
+equals the head tree. The preflight then outputs `reuse-run` and selects no suite. The
+platform's `Release candidate verdict` job and `Workspace baseline` re-verify that run
+with `scripts/ci/nightly-evidence.mjs`. Any API error or doubt means no reuse.
 
 ## Release lanes (CI budget B2, 18 December 2026)
 

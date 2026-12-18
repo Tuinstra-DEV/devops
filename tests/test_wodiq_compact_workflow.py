@@ -152,24 +152,21 @@ class WodiqCompactTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 case.execute_identity()
 
-    def test_release_pr_reuses_only_a_complete_green_nightly_on_the_exact_head_tree(self):
-        # CI minutes (3 Dec 2026): mirrors wodiq-platform scripts/ci/nightly-evidence.mjs.
-        import copy
+    def test_release_pr_reuses_only_a_complete_green_release_run_never_a_nightly(self):
+        # CI budget B2 (Marcel, 18 Dec 2026): a release is verified on its own code. Mirrors
+        # wodiq-platform scripts/ci/nightly-evidence.mjs (findReleaseRunEvidence).
         import os
         import textwrap
         import urllib.request
         script = textwrap.dedent(re.search(r"^          python3 - <<'IDENTITY'\n(.*?)^          IDENTITY$", WORKFLOW.read_text(), re.M | re.S).group(1))
-        required = ['Nightly plan', 'Nightly verdict'] + [f'Nightly {key}' for key in KEYS]
-        # CI budget B2 (18 Dec 2026): a release PR run that ran the complete full tier counts too.
-        release_required = [f'Platform verification / {key} verification' for key in KEYS] + [
-            'Workspace baseline', 'Release candidate verdict']
+        required = [f'Platform verification / {key} verification' for key in KEYS] + ['Workspace baseline', 'Release candidate verdict']
         tree = 'e' * 40
 
         def scenario(mutate=lambda state: None, api_error_on=None):
             case = legacy.TrustedVerificationWorkflowTests()
             case.setUp()
             self.addCleanup(case.doCleanups)
-            ref = 'release/platform-v1.0.7'
+            ref = 'release/platform-v2026.12.11'
             for head in (case.event['pull_request']['head'], case.pr['head']):
                 head['ref'] = ref
             case.event['pull_request']['base']['ref'] = 'main'
@@ -181,10 +178,9 @@ class WodiqCompactTests(unittest.TestCase):
             state = {
                 'head': {'sha': legacy.SHA, 'tree': {'sha': tree}},
                 'run': {'id': 900, 'run_attempt': 1, 'conclusion': 'success', 'status': 'completed',
-                        'head_sha': legacy.SHA, 'path': '.github/workflows/nightly.yml', 'head_branch': 'develop',
-                        'event': 'schedule', 'repository': repo, 'head_repository': repo},
+                        'head_sha': legacy.SHA, 'path': '.github/workflows/ci.yml', 'head_branch': 'release/platform-v2026.12.10',
+                        'event': 'pull_request', 'repository': repo, 'head_repository': repo},
                 'jobs': [{'name': name, 'conclusion': 'success', 'run_id': 900, 'run_attempt': 1} for name in required],
-                'ci_runs': [],
                 'case': case,
             }
             mutate(state)
@@ -196,9 +192,9 @@ class WodiqCompactTests(unittest.TestCase):
                 if api_error_on and api_error_on in url:
                     raise OSError('simulated GitHub API outage')
                 if '/actions/workflows/nightly.yml/runs' in url:
+                    raise AssertionError('a release PR must never look up nightlies')
+                if '/actions/workflows/ci.yml/runs' in url:
                     value = {'workflow_runs': [state['run']]}
-                elif '/actions/workflows/ci.yml/runs' in url:
-                    value = {'workflow_runs': state['ci_runs']}
                 elif '/actions/runs/900/attempts/1/jobs' in url:
                     value = {'jobs': state['jobs']}
                 elif '/actions/runs/123' in url:
@@ -222,47 +218,28 @@ class WodiqCompactTests(unittest.TestCase):
 
         self.assertEqual(scenario()['reuse-run'], '900')
         self.assertEqual(scenario()['force-full'], 'false')
-        dispatch = lambda state: state['run'].update(event='workflow_dispatch')
-        self.assertEqual(scenario(dispatch)['reuse-run'], '900')
-
-        def release_run(state, branch='release/platform-v2026.12.10', drop=None):
-            state['run'].update(conclusion='failure')
-            state['ci_runs'] = [{'id': 900, 'run_attempt': 1, 'conclusion': 'success', 'status': 'completed',
-                                 'head_sha': legacy.SHA, 'path': '.github/workflows/ci.yml', 'head_branch': branch,
-                                 'event': 'pull_request', 'repository': {'full_name': legacy.REPO},
-                                 'head_repository': {'full_name': legacy.REPO}}]
-            state['jobs'] = [{'name': name, 'conclusion': 'skipped' if name == drop else 'success', 'run_id': 900,
-                              'run_attempt': 1} for name in release_required]
-        self.assertEqual(scenario(release_run)['reuse-run'], '900')
-        for name, mutate in {
-            'hotfix/dependency lane skipped a full-tier job': lambda state: release_run(
-                state, drop='Platform verification / wodiq-api-c310 verification'),
-            'release run without its verdict': lambda state: release_run(state, drop='Release candidate verdict'),
-            'PR run from another branch': lambda state: release_run(state, branch='feature/x'),
-        }.items():
-            with self.subTest(name=name):
-                self.assertEqual(scenario(mutate)['reuse-run'], '')
-        labelled = lambda state: state['case'].pr.update(labels=[{'name': 'release:full'}])
-        self.assertEqual(scenario(labelled)['force-full'], 'true')
+        nightly = lambda state: state['run'].update(path='.github/workflows/nightly.yml', head_branch='develop', event='schedule')
         negatives = {
-            'skipped proof job (unchanged-develop skip)': lambda state: state['jobs'][5].update(conclusion='skipped'),
-            'missing verdict job': lambda state: state['jobs'].pop(3),
+            'a green nightly on the exact head (never reused, B2)': nightly,
+            'skipped full-tier job (lane dependency/hotfix, or itself a reuse run)': lambda state: state['jobs'][5].update(conclusion='skipped'),
+            'missing verdict job': lambda state: state['jobs'].pop(),
             'job from another attempt': lambda state: state['jobs'][0].update(run_attempt=2),
             'merge tree differs from head tree': lambda state: state['head'].update(tree={'sha': 'f' * 40}),
-            'nightly on another branch': lambda state: state['run'].update(head_branch='feature/x'),
-            'nightly on another head': lambda state: state['run'].update(head_sha='d' * 40),
-            'red nightly': lambda state: state['run'].update(conclusion='failure'),
-            'pull_request event': lambda state: state['run'].update(event='pull_request'),
+            'PR run from another branch': lambda state: state['run'].update(head_branch='feature/x'),
+            'run on another head': lambda state: state['run'].update(head_sha='d' * 40),
+            'red run': lambda state: state['run'].update(conclusion='failure'),
+            'push event': lambda state: state['run'].update(event='push'),
             'PR into develop': lambda state: (state['case'].event['pull_request']['base'].update(ref='develop'),
                                               state['case'].pr['base'].update(ref='develop')),
         }
         for name, mutate in negatives.items():
             with self.subTest(name=name):
                 self.assertEqual(scenario(mutate)['reuse-run'], '')
-        self.assertEqual(scenario(api_error_on='nightly.yml')['reuse-run'], '')
         self.assertEqual(scenario(api_error_on='ci.yml/runs')['reuse-run'], '')
+        labelled = lambda state: state['case'].pr.update(labels=[{'name': 'release:full'}])
+        self.assertEqual(scenario(labelled)['force-full'], 'true')
 
-    def test_plan_contract_accepts_full_run_reuse_only_for_a_full_release_with_no_suites(self):
+    def test_plan_contract_accepts_release_run_reuse_only_for_a_full_release_with_no_suites(self):
         import os
         import textwrap
         script = textwrap.dedent(re.search(r"^          python3 - <<'PLAN'\n(.*?)^          PLAN$", WORKFLOW.read_text(), re.M | re.S).group(1))
