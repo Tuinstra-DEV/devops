@@ -60,15 +60,39 @@ without `wodiq-fast`, or a platform without it, therefore fails closed. Required
 checks are unchanged: only `Workspace baseline` is required. The check run
 `Platform verification / wodiq-fast verification` is new and not required.
 
-## Release reuse of a green nightly (3 December 2026)
+## Release reuse of a green release run (3 December 2026, changed 18 December 2026)
 
-A release PR (`release/platform-v*` into `main`) does not rerun the full tier when
-its exact head already passed a complete green nightly: every required nightly job
-succeeded in that attempt (so not the unchanged-develop skip), on `develop`, from
-`schedule` or `workflow_dispatch`, and the tested merge tree equals the head tree.
-The preflight then outputs `nightly-run` and selects no suite. The platform's
-`Release candidate verdict` job and `Workspace baseline` re-verify that run with
-`scripts/ci/nightly-evidence.mjs`. Any API error or doubt means no reuse.
+Since CI budget B2 a release is verified on its own code: a release PR
+(`release/platform-v*` into `main`) **never reuses a nightly** any more, even a green
+one on the same commit. It reuses only a green `ci.yml` pull-request run from a
+`release/platform-v*` branch on its exact head whose twelve full-tier jobs,
+`Workspace baseline` and `Release candidate verdict` all succeeded in that attempt
+(for example after closing and reopening the PR), and only when the tested merge tree
+equals the head tree. The preflight then outputs `reuse-run` and selects no suite. The
+platform's `Release candidate verdict` job and `Workspace baseline` re-verify that run
+with `scripts/ci/nightly-evidence.mjs`. Any API error or doubt means no reuse.
+
+## Release lanes (CI budget B2, 18 December 2026)
+
+Every release candidate gets a lane, `full`, `dependency` or `hotfix`, decided by
+`scripts/ci/release-lane.mjs` **from the base commit (`main`)**: the preflight extracts
+`scripts/ci` of the base with `git archive` and runs that classifier before any code of the
+PR runs, so a release cannot pick a lighter lane for itself. No classifier on `main`, a
+classifier failure, an unknown lane, a reused full run or the PR label `release:full`
+all mean `full`. The step summary shows the lane and why.
+
+- `full`: the full plan and the twelve full-tier keys (as before).
+- `dependency`: the full plan in the fast tier, so exactly `wodiq-fast`.
+- `hotfix`: only when the PR carries the label `release:hotfix` (Marcel, 18 December
+  2026; read live, the preflight then passes `--hotfix` to main's classifier, which still
+  answers `full` on any full-suite trigger). The path plan must equal the plan main's
+  classifier returned, with the full-tier keys that plan selects (possibly none for
+  documentation only). The `dependency` lane needs no label.
+
+The plan contract rejects a release candidate without a lane, a lane outside a release
+candidate, a `full`/`dependency` lane without the full plan, and reuse outside lane
+`full`. The preflight outputs `release-lane`; the platform's `check-results.mjs` and
+`check-bundle-results.mjs` require it to match the tier and the plan.
 
 ## Rollout boundary
 
