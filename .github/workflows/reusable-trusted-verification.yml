@@ -40,7 +40,8 @@ jobs:
       selection: ${{ steps.select.outputs.selection }}
       selection-sha256: ${{ steps.contract.outputs.selection-sha256 }}
       selected-jobs: ${{ steps.contract.outputs.selected-jobs }}
-      nightly-run: ${{ steps.identity.outputs.nightly-run }}
+      reuse-run: ${{ steps.identity.outputs.reuse-run }}
+      release-lane: ${{ steps.contract.outputs.release-lane }}
     steps:
       - name: Bind current PR, source, run attempt and immutable workflow
         id: identity
@@ -151,40 +152,56 @@ jobs:
                   trusted = (ref.get("ref") == "refs/heads/" + head_ref and
                              (ref.get("object") or {}).get("type") == "commit" and
                              (ref.get("object") or {}).get("sha") == head_sha)
-          # CI minutes (3 Dec 2026): a release PR (release/platform-v* into main) reuses a
-          # complete green nightly on its exact head when the tested merge tree equals the
-          # head tree; no suite runs then. Mirrors wodiq-platform scripts/ci/nightly-evidence.mjs,
-          # which the release verdict job and Workspace baseline run again. Any doubt: no reuse.
-          nightly_run = ""
+          # CI minutes (3 Dec 2026), widened by CI budget B2 (18 Dec 2026, wodiq-platform docs/ci-checks.md
+          # "Release lanes"): one full suite per commit. A release PR (release/platform-v* into main)
+          # reuses a complete green FULL run on its exact head when the tested merge tree equals the
+          # head tree; no suite runs then. A full run is a nightly whose every job succeeded, or a
+          # release PR run whose twelve full-tier jobs, baseline and verdict all succeeded. Mirrors
+          # wodiq-platform scripts/ci/nightly-evidence.mjs, which the release verdict job and
+          # Workspace baseline run again. Any doubt: no reuse.
+          reuse_run = ""
+          full_keys = ("wodiq-core", "wodiq-migration", "wodiq-runtime-build", "wodiq-api-unit-1", "wodiq-api-unit-2",
+                       "wodiq-api-isolation", "wodiq-api-c310", "wodiq-api-proof-coach", "wodiq-api-proof-other",
+                       "wodiq-management", "wodiq-management-personas", "wodiq-worker")
           if base.get("ref") == "main" and isinstance(head_ref, str) and head_ref.startswith("release/platform-v"):
               try:
                   head_commit = api(f"/repos/{repo}/git/commits/{head_sha}")
                   head_tree = (head_commit.get("tree") or {}).get("sha")
                   if head_tree and head_tree == (merge.get("tree") or {}).get("sha"):
-                      required = ["Nightly plan", "Nightly wodiq-runtime-build", "Nightly wodiq-core", "Nightly verdict"] + [
-                          "Nightly " + key for key in ("wodiq-api-unit-1", "wodiq-api-unit-2", "wodiq-api-isolation",
-                                                       "wodiq-api-c310", "wodiq-api-proof-coach", "wodiq-api-proof-other",
-                                                       "wodiq-management", "wodiq-management-personas", "wodiq-worker")]
-                      runs = api(f"/repos/{repo}/actions/workflows/nightly.yml/runs?status=success&head_sha={head_sha}&per_page=20").get("workflow_runs") or []
+                      nightly_required = ["Nightly plan", "Nightly verdict"] + ["Nightly " + key for key in full_keys]
+                      release_required = ["Platform verification / " + key + " verification" for key in full_keys] + [
+                          "Workspace baseline", "Release candidate verdict"]
+                      runs = (api(f"/repos/{repo}/actions/workflows/nightly.yml/runs?status=success&head_sha={head_sha}&per_page=20").get("workflow_runs") or []) + (
+                          api(f"/repos/{repo}/actions/workflows/ci.yml/runs?event=pull_request&status=success&head_sha={head_sha}&per_page=20").get("workflow_runs") or [])
                       for item in sorted(runs, key=lambda r: (r.get("id") or 0, r.get("run_attempt") or 0), reverse=True):
                           rid, ratt = item.get("id"), item.get("run_attempt")
                           if not (type(rid) is int and rid > 0 and type(ratt) is int and ratt > 0 and
                                   item.get("conclusion") == "success" and item.get("status") == "completed" and
-                                  item.get("head_sha") == head_sha and item.get("path") == ".github/workflows/nightly.yml" and
-                                  item.get("head_branch") == "develop" and item.get("event") in ("schedule", "workflow_dispatch") and
+                                  item.get("head_sha") == head_sha and
                                   (item.get("repository") or {}).get("full_name") == repo and
                                   (item.get("head_repository") or {}).get("full_name") == repo):
+                              continue
+                          if (item.get("path") == ".github/workflows/nightly.yml" and item.get("head_branch") == "develop" and
+                                  item.get("event") in ("schedule", "workflow_dispatch")):
+                              required = nightly_required
+                          elif (item.get("path") == ".github/workflows/ci.yml" and item.get("event") == "pull_request" and
+                                  isinstance(item.get("head_branch"), str) and item["head_branch"].startswith("release/platform-v")):
+                              required = release_required
+                          else:
                               continue
                           jobs = api(f"/repos/{repo}/actions/runs/{rid}/attempts/{ratt}/jobs?per_page=100").get("jobs") or []
                           if all(any(j.get("name") == name and j.get("conclusion") == "success" and
                                      j.get("run_id") == rid and j.get("run_attempt") == ratt for j in jobs) for name in required):
-                              nightly_run = str(rid)
+                              reuse_run = str(rid)
                               break
               except Exception:
-                  nightly_run = ""
+                  reuse_run = ""
+          # B2: the label release:full always runs the full suite (read live from the PR).
+          force_full = any(isinstance(label, dict) and label.get("name") == "release:full" for label in (pr.get("labels") or []))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("trusted=" + str(bool(trusted)).lower() + "\n")
-              out.write("nightly-run=" + nightly_run + "\n")
+              out.write("reuse-run=" + reuse_run + "\n")
+              out.write("force-full=" + str(force_full).lower() + "\n")
               for name, value in (("source-sha", source_sha), ("head-sha", head_sha),
                                   ("base-sha", base_sha), ("run-id", run_id),
                                   ("run-attempt", attempt), ("workflow-sha", workflow_sha)):
@@ -204,6 +221,59 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
+      # CI budget B2 (18 Dec 2026, wodiq-platform docs/ci-checks.md "Release lanes"): a release
+      # candidate runs in a lane (full, dependency or hotfix) decided from the diff since the last
+      # platform-v* tag. The classifier runs from MAIN (the base commit), before any code of the PR
+      # runs here, so a release cannot choose a lighter lane for itself. No classifier on main, a
+      # failure or anything unknown: lane full. A reused full run is lane full with no suites.
+      - name: Classify the release lane with main's code
+        id: lane
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.identity.outputs.base-sha }}
+          HEAD_SHA: ${{ steps.identity.outputs.head-sha }}
+          RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && (github.event.pull_request.head.ref == 'develop' || startsWith(github.event.pull_request.head.ref, 'release/')) }}
+          REUSE_RUN: ${{ steps.identity.outputs.reuse-run }}
+          FORCE_FULL: ${{ steps.identity.outputs.force-full }}
+        run: |
+          set -euo pipefail
+          lane="" plan="" reason=""
+          if [[ "$RELEASE_CANDIDATE" == true ]]; then
+            lane=full
+            if [[ -n "$REUSE_RUN" ]]; then
+              reason="the exact head already passed full run ${REUSE_RUN}: no suites run"
+            elif git cat-file -e "${BASE_SHA}:scripts/ci/release-lane.mjs" 2>/dev/null; then
+              main_code="$(mktemp -d)"
+              git archive "$BASE_SHA" scripts/ci | tar -x -C "$main_code"
+              args=(classify --repo "$PWD" --base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$main_code/lane.out" --summary "$main_code/lane.md")
+              if [[ "$FORCE_FULL" == true ]]; then args+=(--force-full); fi
+              if node "$main_code/scripts/ci/release-lane.mjs" "${args[@]}" >/dev/null; then
+                lane="$(sed -n 's/^lane=//p' "$main_code/lane.out")"
+                plan="$(python3 -c 'import json,sys
+          try:
+              line = next(l for l in open(sys.argv[1]) if l.startswith("lane-json="))
+              v = json.loads(line.split("=", 1)[1]).get("plan")
+              print(json.dumps(v, separators=(",", ":")) if isinstance(v, dict) else "")
+          except Exception:
+              print("")' "$main_code/lane.out")"
+                if [[ -s "$main_code/lane.md" ]]; then cat "$main_code/lane.md" >> "$GITHUB_STEP_SUMMARY"; fi
+              else
+                lane=full reason="main's release-lane classifier failed: full suite"
+              fi
+            else
+              reason="main has no release-lane classifier yet: full suite"
+            fi
+            if [[ ! "$lane" =~ ^(full|dependency|hotfix)$ ]] || [[ "$lane" == hotfix && -z "$plan" ]]; then
+              lane=full plan="" reason="unknown lane or hotfix without a plan: full suite"
+            fi
+            if [[ "$lane" != hotfix ]]; then plan=""; fi
+            if [[ -n "$reason" ]]; then
+              printf "### Release-lane: \`%s\`\n\n- Waarom: %s\n" "$lane" "$reason" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "lane=$lane" >> "$GITHUB_OUTPUT"
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
+          echo "Release lane: ${lane:-none (not a release candidate)}"
       - name: Select checks from the verified diff
         id: select
         shell: bash
@@ -211,12 +281,13 @@ jobs:
           BASE_SHA: ${{ steps.identity.outputs.base-sha }}
           HEAD_SHA: ${{ steps.identity.outputs.head-sha }}
           RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && (github.event.pull_request.head.ref == 'develop' || startsWith(github.event.pull_request.head.ref, 'release/')) }}
-          NIGHTLY_RUN: ${{ steps.identity.outputs.nightly-run }}
+          REUSE_RUN: ${{ steps.identity.outputs.reuse-run }}
+          LANE: ${{ steps.lane.outputs.lane }}
         run: |
-          if [[ "$RELEASE_CANDIDATE" == true && -n "$NIGHTLY_RUN" ]]; then
-            node scripts/ci/select-checks.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --release-candidate --nightly-run "$NIGHTLY_RUN" --github-output "$GITHUB_OUTPUT"
-          elif [[ "$RELEASE_CANDIDATE" == true ]]; then
-            node scripts/ci/select-checks.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --release-candidate --github-output "$GITHUB_OUTPUT"
+          if [[ "$RELEASE_CANDIDATE" == true ]]; then
+            args=(--release-candidate --release-lane "$LANE")
+            if [[ -n "$REUSE_RUN" ]]; then args+=(--reuse-run "$REUSE_RUN"); fi
+            node scripts/ci/select-checks.mjs --base "$BASE_SHA" --head "$HEAD_SHA" "${args[@]}" --github-output "$GITHUB_OUTPUT"
           else
             node scripts/ci/select-checks.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$GITHUB_OUTPUT"
           fi
@@ -227,7 +298,9 @@ jobs:
           PLAN: ${{ steps.select.outputs.plan }}
           SELECTION: ${{ steps.select.outputs.selection }}
           RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && (github.event.pull_request.head.ref == 'develop' || startsWith(github.event.pull_request.head.ref, 'release/')) }}
-          NIGHTLY_RUN: ${{ steps.identity.outputs.nightly-run }}
+          REUSE_RUN: ${{ steps.identity.outputs.reuse-run }}
+          LANE: ${{ steps.lane.outputs.lane }}
+          LANE_PLAN: ${{ steps.lane.outputs.plan }}
         run: |
           python3 - <<'PLAN'
           import hashlib,json,os,re
@@ -261,7 +334,14 @@ jobs:
               require(not p["proofs"][proof] or p[group], "proof consumer")
           require(not p["proofs"]["garmin"] or all(p[k] for k in ("api","management","worker","client")) and p["proofs"]["activity"], "Garmin closure")
           require(not (p["proofs"]["activity"] or p["proofs"]["coach"]) or p["api"] and p["client"], "API/client closure")
-          if p["proofs"]["all"] or os.environ["RELEASE_CANDIDATE"] == "true":
+          # CI budget B2 (18 Dec 2026): a release candidate has a lane from main's classifier. full and
+          # dependency need the full plan; hotfix needs exactly the path plan main's classifier chose.
+          release = os.environ["RELEASE_CANDIDATE"] == "true"
+          lane = os.environ.get("LANE", "")
+          require(lane in ("full", "dependency", "hotfix") if release else lane == "", "release lane")
+          if lane == "hotfix":
+              require(json.loads(os.environ.get("LANE_PLAN") or "null", object_pairs_hook=unique) == p and not p["proofs"]["all"], "hotfix plan from main's classifier")
+          if p["proofs"]["all"] or (release and lane != "hotfix"):
               require(p["proofs"]["all"] and all(p[k] for k in checks) and all(p["builds"].values()) and not any(p["proofs"][k] for k in proofs if k != "all"), "full release closure")
           require(not any(p[k] for k in checks) or any(p["proofs"].values()), "integration proof")
           # CI speed step 2: mirrors scripts/ci/bundle-selection.mjs in wodiq-platform (same keys, same order).
@@ -270,7 +350,8 @@ jobs:
           # nightly); a PR into develop runs the fast tier (typecheck, build, contracts).
           # CI budget B3 (16 Dec 2026): the fast tier is ONE job, wodiq-fast, selected when any
           # of the six former fast jobs would have been; the full tier keeps the twelve keys.
-          full = os.environ["RELEASE_CANDIDATE"] == "true"
+          # B2: the dependency lane runs the fast tier (wodiq-fast) with the full plan.
+          full = release and lane != "dependency"
           coach = p["proofs"]["all"] or p["proofs"]["api"] or p["proofs"]["coach"]
           personas = p["proofs"]["all"] or p["proofs"]["management"] or p["proofs"]["managementAuth"]
           if full:
@@ -289,15 +370,16 @@ jobs:
                   ("wodiq-worker", p["worker"])) if active]
           else:
               keys = ["wodiq-fast"] if any(p[k] for k in checks) or any(p["builds"].values()) else []
-          # A release candidate with a verified green nightly on its exact head runs no suite.
-          reuse = os.environ.get("NIGHTLY_RUN", "")
-          require(reuse == "" or (re.fullmatch(r"[1-9][0-9]*", reuse) and full and p["proofs"]["all"]), "nightly reuse")
+          # A release candidate with a verified green full run on its exact head runs no suite.
+          reuse = os.environ.get("REUSE_RUN", "")
+          require(reuse == "" or (re.fullmatch(r"[1-9][0-9]*", reuse) and full and lane == "full" and p["proofs"]["all"]), "full-run reuse")
           if reuse: keys = []
           expected = {"schemaVersion":1,"jobs":[{"job-key":k,"plan":p} for k in keys]}
           require(s == expected, "ordered selection or plan mismatch")
           canonical = json.dumps(s,sort_keys=True,separators=(",",":"),ensure_ascii=False)
           with open(os.environ["GITHUB_OUTPUT"],"a") as out:
               out.write("selected-jobs="+json.dumps(keys,separators=(",",":"))+"\n")
+              out.write("release-lane="+lane+"\n")
               out.write("selection-sha256="+hashlib.sha256(canonical.encode()).hexdigest()+"\n")
           PLAN
       - name: Verify workspace and runtime environment boundaries
