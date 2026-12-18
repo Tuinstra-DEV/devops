@@ -83,8 +83,11 @@ all mean `full`. The step summary shows the lane and why.
 
 - `full`: the full plan and the twelve full-tier keys (as before).
 - `dependency`: the full plan in the fast tier, so exactly `wodiq-fast`.
-- `hotfix`: the path plan, which must equal the plan main's classifier returned, and
-  the full-tier keys that plan selects (possibly none for documentation only).
+- `hotfix`: only when the PR carries the label `release:hotfix` (Marcel, 18 December
+  2026; read live, the preflight then passes `--hotfix` to main's classifier, which still
+  answers `full` on any full-suite trigger). The path plan must equal the plan main's
+  classifier returned, with the full-tier keys that plan selects (possibly none for
+  documentation only). The `dependency` lane needs no label.
 
 The plan contract rejects a release candidate without a lane, a lane outside a release
 candidate, a `full`/`dependency` lane without the full plan, and reuse outside lane

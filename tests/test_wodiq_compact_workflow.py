@@ -218,6 +218,7 @@ class WodiqCompactTests(unittest.TestCase):
 
         self.assertEqual(scenario()['reuse-run'], '900')
         self.assertEqual(scenario()['force-full'], 'false')
+        self.assertEqual(scenario()['hotfix-requested'], 'false')
         nightly = lambda state: state['run'].update(path='.github/workflows/nightly.yml', head_branch='develop', event='schedule')
         negatives = {
             'a green nightly on the exact head (never reused, B2)': nightly,
@@ -238,6 +239,8 @@ class WodiqCompactTests(unittest.TestCase):
         self.assertEqual(scenario(api_error_on='ci.yml/runs')['reuse-run'], '')
         labelled = lambda state: state['case'].pr.update(labels=[{'name': 'release:full'}])
         self.assertEqual(scenario(labelled)['force-full'], 'true')
+        hotfix = scenario(lambda state: state['case'].pr.update(labels=[{'name': 'release:hotfix'}, 'junk']))
+        self.assertEqual((hotfix['hotfix-requested'], hotfix['force-full']), ('true', 'false'))
 
     def test_plan_contract_accepts_release_run_reuse_only_for_a_full_release_with_no_suites(self):
         import os
@@ -320,13 +323,14 @@ class WodiqCompactTests(unittest.TestCase):
         script = textwrap.dedent(step)
         fake = {
             'hotfix': "import fs from 'node:fs'; const o = process.argv[process.argv.indexOf('--github-output') + 1]; "
+                      "if (!process.argv.includes('--hotfix')) { fs.appendFileSync(o, 'lane=full\\n'); process.exit(0) } "
                       "fs.appendFileSync(o, 'lane=hotfix\\nlane-json=' + JSON.stringify({ lane: 'hotfix', plan: { v: 1 } }) + '\\n'); "
                       "fs.appendFileSync(process.argv[process.argv.indexOf('--summary') + 1], '### Release-lane: `hotfix`\\n'); "
                       "if (process.argv.includes('--force-full')) process.exit(3)",
             'crash': "process.exit(1)",
             'bogus': "import fs from 'node:fs'; fs.appendFileSync(process.argv[process.argv.indexOf('--github-output') + 1], 'lane=turbo\\n')",
         }
-        def run(base_classifier=None, head_classifier=None, release='true', reuse='', force='false'):
+        def run(base_classifier=None, head_classifier=None, release='true', reuse='', force='false', hotfix='true'):
             with tempfile.TemporaryDirectory() as directory:
                 repo = Path(directory) / 'repo'
                 (repo / 'scripts/ci').mkdir(parents=True)
@@ -347,7 +351,7 @@ class WodiqCompactTests(unittest.TestCase):
                     git('commit', '-q', '-m', 'head')
                 output, summary = Path(directory) / 'output', Path(directory) / 'summary'
                 env = {'PATH': os.environ['PATH'], 'HOME': directory, 'BASE_SHA': base, 'HEAD_SHA': git('rev-parse', 'HEAD'),
-                       'RELEASE_CANDIDATE': release, 'REUSE_RUN': reuse, 'FORCE_FULL': force,
+                       'RELEASE_CANDIDATE': release, 'REUSE_RUN': reuse, 'FORCE_FULL': force, 'HOTFIX_REQUESTED': hotfix,
                        'GITHUB_OUTPUT': str(output), 'GITHUB_STEP_SUMMARY': str(summary)}
                 subprocess.run(['bash', '-c', script], cwd=repo, env=env, check=True, capture_output=True, text=True)
                 values = dict(line.split('=', 1) for line in output.read_text().splitlines())
@@ -368,6 +372,8 @@ class WodiqCompactTests(unittest.TestCase):
                 self.assertEqual((lane, plan), ('full', ''))
                 self.assertIn(reason, summary)
         self.assertEqual(run('hotfix', release='false')[:2], ('', ''))
+        # Without the PR label release:hotfix the preflight does not pass --hotfix: main's classifier says full.
+        self.assertEqual(run('hotfix', hotfix='false')[:2], ('full', ''))
 
     def test_previous_multi_project_workflow_fixture_remains_exact(self):
         import hashlib

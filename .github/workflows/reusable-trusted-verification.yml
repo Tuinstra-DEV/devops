@@ -189,12 +189,16 @@ jobs:
                               break
               except Exception:
                   reuse_run = ""
-          # B2: the label release:full always runs the full suite (read live from the PR).
-          force_full = any(isinstance(label, dict) and label.get("name") == "release:full" for label in (pr.get("labels") or []))
+          # B2: the label release:full always runs the full suite; the hotfix lane is only on explicit
+          # request with the label release:hotfix (Marcel, 18 Dec 2026). Both are read live from the PR.
+          label_names = {label.get("name") for label in (pr.get("labels") or []) if isinstance(label, dict)}
+          force_full = "release:full" in label_names
+          hotfix_requested = "release:hotfix" in label_names
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("trusted=" + str(bool(trusted)).lower() + "\n")
               out.write("reuse-run=" + reuse_run + "\n")
               out.write("force-full=" + str(force_full).lower() + "\n")
+              out.write("hotfix-requested=" + str(hotfix_requested).lower() + "\n")
               for name, value in (("source-sha", source_sha), ("head-sha", head_sha),
                                   ("base-sha", base_sha), ("run-id", run_id),
                                   ("run-attempt", attempt), ("workflow-sha", workflow_sha)):
@@ -219,6 +223,7 @@ jobs:
       # platform-v* tag. The classifier runs from MAIN (the base commit), before any code of the PR
       # runs here, so a release cannot choose a lighter lane for itself. No classifier on main, a
       # failure or anything unknown: lane full. A reused full run is lane full with no suites.
+      # hotfix only with the PR label release:hotfix (--hotfix); dependency stays automatic.
       - name: Classify the release lane with main's code
         id: lane
         shell: bash
@@ -228,6 +233,7 @@ jobs:
           RELEASE_CANDIDATE: ${{ github.event.pull_request.base.ref == 'main' && (github.event.pull_request.head.ref == 'develop' || startsWith(github.event.pull_request.head.ref, 'release/')) }}
           REUSE_RUN: ${{ steps.identity.outputs.reuse-run }}
           FORCE_FULL: ${{ steps.identity.outputs.force-full }}
+          HOTFIX_REQUESTED: ${{ steps.identity.outputs.hotfix-requested }}
         run: |
           set -euo pipefail
           lane="" plan="" reason=""
@@ -240,6 +246,7 @@ jobs:
               git archive "$BASE_SHA" scripts/ci | tar -x -C "$main_code"
               args=(classify --repo "$PWD" --base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$main_code/lane.out" --summary "$main_code/lane.md")
               if [[ "$FORCE_FULL" == true ]]; then args+=(--force-full); fi
+              if [[ "$HOTFIX_REQUESTED" == true ]]; then args+=(--hotfix); fi
               if node "$main_code/scripts/ci/release-lane.mjs" "${args[@]}" >/dev/null; then
                 lane="$(sed -n 's/^lane=//p' "$main_code/lane.out")"
                 plan="$(python3 -c 'import json,sys
