@@ -6,7 +6,8 @@ The four independently pinned website stacks are `wodiq-site` (`wodiq.nl`,
 existing alias `www.wodiq.nl`), `site-marcel` (`marcel.tuinstra.dev`),
 `site-tuinstra` (`tuinstra.dev`) and `nibblenotch-site` (`nibblenotch.app`, whose
 `www.nibblenotch.app` alias redirects permanently to the canonical host;
-added 9 December 2026 from the public `Tuinstra-DEV/nibblenotch-site` repository). The former fourth stack, `site-openairco`
+added 9 December 2026; since 22 December 2026 built from the public personal repository
+`marcel-tuinstra/nibblenotch-site`, with images in `ghcr.io/marcel-tuinstra/nibblenotch-site`). The former fourth stack, `site-openairco`
 (`openairco.tuinstra.dev`), was removed on 15 November 2026 together with its
 repository, images and DNS record.
 They run on Hetzner CX23 `tuinstra-prod-01`, provider server165555177,

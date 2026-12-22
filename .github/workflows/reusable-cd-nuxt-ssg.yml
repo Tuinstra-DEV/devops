@@ -133,10 +133,10 @@ jobs:
           test "$RESTRICTED" = true
           test "$GITHUB_REF" = refs/heads/main
           case "${GITHUB_REPOSITORY,,}:$SERVICE" in
-            tuinstra-dev/marcel-site:site-marcel|tuinstra-dev/tuinstra-site:site-tuinstra|tuinstra-dev/wodiq-site:wodiq-site|tuinstra-dev/nibblenotch-site:nibblenotch-site) ;;
+            tuinstra-dev/marcel-site:site-marcel|tuinstra-dev/tuinstra-site:site-tuinstra|tuinstra-dev/wodiq-site:wodiq-site|marcel-tuinstra/nibblenotch-site:nibblenotch-site) ;;
             *) echo "Repository is not the source for this production website" >&2; exit 1 ;;
           esac
-          test "$IMAGE" = "ghcr.io/tuinstra-dev/$SERVICE"
+          test "$IMAGE" = "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$SERVICE"
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
@@ -380,8 +380,9 @@ jobs:
           }
           command="deploy $SERVICE"
           if [[ "$ACTIVATE_WEBSITE_DIGEST" == true ]]; then
-            digest="${EXPECTED_IMAGE#"ghcr.io/tuinstra-dev/$SERVICE@"}"
-            [[ "$EXPECTED_IMAGE" == "ghcr.io/tuinstra-dev/$SERVICE@$digest" ]]
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$SERVICE"
+            digest="${EXPECTED_IMAGE#"$image@"}"
+            [[ "$EXPECTED_IMAGE" == "$image@$digest" ]]
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
             command="$command $GITHUB_SHA $digest"
           fi

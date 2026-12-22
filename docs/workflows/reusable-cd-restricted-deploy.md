@@ -21,7 +21,8 @@ defaults.
 The Nuxt/static reusable workflow can use `activate_website_digest: true`
 together with `restricted_deploy: true` for the Marcel, WODIQ, Tuinstra and NibbleNotch sites.
 The workflow requires the repository's current `main` commit and hands over
-the scanned GHCR manifest digest and source SHA. Keep the caller's concurrency
+the scanned GHCR manifest digest and source SHA. Images live under the owner of the
+source repository: `tuinstra-dev`, or `marcel-tuinstra` for NibbleNotch. Keep the caller's concurrency
 group and disable cancellation of in-progress deploys.
 
 Use the `website-production` environment with a custom `main` branch rule,

@@ -15,6 +15,9 @@ HOSTS = {
     "site-tuinstra": "tuinstra.dev",
     "nibblenotch-site": "nibblenotch.app",
 }
+DEFAULT_OWNER = "tuinstra-dev"
+# NibbleNotch is a personal project: its repository and images live outside the organization.
+OWNERS = {"nibblenotch-site": "marcel-tuinstra"}
 
 
 def command(argv, operation, timeout=90):
@@ -35,12 +38,15 @@ class WebsiteRelease:
             raise RuntimeError("invalid website image digest")
         self.app = app
         self.source = source
-        registry = f"ghcr.io/tuinstra-dev/{app}"
-        self.target = f"{registry}@{image_digest}"
+        owner = OWNERS.get(app, DEFAULT_OWNER)
+        self.target = f"ghcr.io/{owner}/{app}@{image_digest}"
         self.app_root = Path("/var/www") / app
         self.config = secure(self.app_root / "compose.yml")
         self.original_config = self.config.read_bytes()
-        image_pattern = rb"(?m)^([ \t]+image:[ \t]*)(" + re.escape(registry.encode()) + rb"@sha256:[a-f0-9]{64})([ \t]*)$"
+        # The active pin may still name the organization registry from before a repository move.
+        registries = b"|".join(re.escape(f"ghcr.io/{name}/{app}".encode())
+                               for name in sorted({owner, DEFAULT_OWNER}))
+        image_pattern = rb"(?m)^([ \t]+image:[ \t]*)((?:" + registries + rb")@sha256:[a-f0-9]{64})([ \t]*)$"
         images = list(re.finditer(image_pattern, self.original_config))
         if len(images) != 1 or len(re.findall(rb"(?m)^[ \t]+image:", self.original_config)) != 1:
             raise RuntimeError("expected exactly one pinned website image")
