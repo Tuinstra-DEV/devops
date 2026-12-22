@@ -91,3 +91,36 @@ class WebsiteDeploymentTest(unittest.TestCase):
             command.assert_called_with(
                 ["docker", "image", "rm", site.previous], "remove previous local image"
             )
+
+
+class WebsiteRegistryTest(unittest.TestCase):
+    def release(self, app, pinned):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        compose = root / "compose.yml"
+        compose.write_text(f"services:\n  {app}:\n    image: {pinned}\n    restart: unless-stopped\n")
+        (root / f"{app}.caddy").write_text(f"example.test {{\n\treverse_proxy {app}:80\n}}\n")
+
+        def secure(path, directory=False):
+            return compose if path.name == "compose.yml" else root if directory else path
+
+        return websites.WebsiteRelease(app, "a" * 40, "sha256:" + "2" * 64, root, secure, Mock())
+
+    def test_nibblenotch_moves_from_organization_pin_to_personal_registry(self):
+        for owner in ("tuinstra-dev", "marcel-tuinstra"):
+            previous = f"ghcr.io/{owner}/nibblenotch-site@sha256:" + "1" * 64
+            site = self.release("nibblenotch-site", previous)
+            target = "ghcr.io/marcel-tuinstra/nibblenotch-site@sha256:" + "2" * 64
+            self.assertEqual((site.previous, site.target), (previous, target))
+            self.assertEqual(site.new_config, site.original_config.replace(previous.encode(), target.encode()))
+
+    def test_other_websites_stay_in_the_organization_registry(self):
+        site = self.release("site-marcel", "ghcr.io/tuinstra-dev/site-marcel@sha256:" + "1" * 64)
+        self.assertEqual(site.target, "ghcr.io/tuinstra-dev/site-marcel@sha256:" + "2" * 64)
+        with self.assertRaisesRegex(RuntimeError, "exactly one pinned"):
+            self.release("site-marcel", "ghcr.io/marcel-tuinstra/site-marcel@sha256:" + "1" * 64)
+
+    def test_unknown_registry_owner_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "exactly one pinned"):
+            self.release("nibblenotch-site", "ghcr.io/someone-else/nibblenotch-site@sha256:" + "1" * 64)
