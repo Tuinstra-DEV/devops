@@ -1,0 +1,105 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+---
+version: 1
+metadata:
+  name: Tuinstra - Passkey login
+entries:
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Brand
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Authentication flow
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - WebAuthn MFA setup flow
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Password change flow
+      required: true
+
+  # Login: one passkey with a fingerprint, face or PIN. Nothing else.
+  - model: authentik_flows.flow
+    id: login-flow
+    identifiers:
+      slug: passkey-login
+    attrs:
+      name: Inloggen met passkey
+      title: Inloggen
+      designation: authentication
+      authentication: none
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    id: login-passkey
+    identifiers:
+      name: passkey-login-validate
+    attrs:
+      device_classes: [webauthn]
+      not_configured_action: deny
+      webauthn_user_verification: required
+  - model: authentik_stages_user_login.userloginstage
+    id: login-session
+    identifiers:
+      name: passkey-login-session
+    attrs:
+      session_duration: days=30
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf login-flow
+      stage: !KeyOf login-passkey
+      order: 10
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf login-flow
+      stage: !KeyOf login-session
+      order: 20
+  - model: authentik_brands.brand
+    identifiers:
+      domain: authentik-default
+    attrs:
+      default: true
+      branding_title: Tuinstra
+      flow_authentication: !KeyOf login-flow
+
+  # New passkeys must live on the device and always ask for user verification,
+  # otherwise they cannot be used to log in without a username.
+  - model: authentik_stages_authenticator_webauthn.authenticatorwebauthnstage
+    identifiers:
+      name: default-authenticator-webauthn-setup
+    attrs:
+      friendly_name: Passkey
+      user_verification: required
+      resident_key_requirement: required
+
+  # The built-in password flows stay reachable by address, so close them.
+  # Refer to them with !KeyOf: with !Find this file can be applied only once.
+  - model: authentik_flows.flow
+    id: password-login-flow
+    identifiers:
+      slug: default-authentication-flow
+  - model: authentik_flows.flow
+    id: password-change-flow
+    identifiers:
+      slug: default-password-change
+  - model: authentik_policies_expression.expressionpolicy
+    id: deny-passwords
+    identifiers:
+      name: deny-password-flows
+    attrs:
+      expression: return False
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf password-login-flow
+      policy: !KeyOf deny-passwords
+      order: 0
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf password-change-flow
+      policy: !KeyOf deny-passwords
+      order: 0

@@ -1,0 +1,103 @@
+---
+# Shared login (authentik) for internal tools.
+# Runbook: docs/playbooks/authentik.md
+#
+# Deliberate differences from the upstream compose file:
+# - the worker does not run as root and never sees the Docker socket;
+# - no host ports: only the reverse proxy on the edge network reaches the server;
+# - images are pinned by digest and every container has a memory limit.
+name: authentik
+
+x-authentik: &authentik
+  image: ghcr.io/goauthentik/server:2026.11.1@sha256:14657b22a2a406c7f33bf4884c6bef5ae69ac328fd9e8df183adccd9b28f1c9d
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  environment: &authentik-environment
+    AUTHENTIK_POSTGRESQL__HOST: db
+    AUTHENTIK_POSTGRESQL__NAME: authentik
+    AUTHENTIK_POSTGRESQL__USER: authentik
+    AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_DB_PASSWORD:?set AUTHENTIK_DB_PASSWORD}
+    AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?set AUTHENTIK_SECRET_KEY}
+    AUTHENTIK_WEB__BASE_URL: ${AUTHENTIK_URL:?set AUTHENTIK_URL}
+    # Only addresses in this range may tell authentik the visitor's address and scheme.
+    AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS: ${AUTHENTIK_TRUSTED_PROXY_CIDRS:?set AUTHENTIK_TRUSTED_PROXY_CIDRS}
+    # Closes the public first-run screen. Nobody needs this password: password
+    # login is blocked by blueprints/login.yaml.
+    AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_BOOTSTRAP_PASSWORD:?set AUTHENTIK_BOOTSTRAP_PASSWORD}
+    # No proxy outposts and no search for a Docker or Kubernetes host.
+    AUTHENTIK_OUTPOSTS__DISABLE_EMBEDDED_OUTPOST: "true"
+    AUTHENTIK_OUTPOSTS__DISCOVER: "false"
+    AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+    AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+  volumes:
+    - data:/data
+    - ./blueprints:/blueprints/tuinstra:ro
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  shm_size: 256mb
+
+services:
+  db:
+    image: docker.io/library/postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    restart: unless-stopped
+    user: "70:70"
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: ${AUTHENTIK_DB_PASSWORD:?set AUTHENTIK_DB_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    networks:
+      - data
+
+  server:
+    <<: *authentik
+    command: server
+    mem_limit: 1536m
+    networks:
+      data:
+      edge:
+        aliases:
+          - authentik
+
+  worker:
+    <<: *authentik
+    command: worker
+    environment:
+      <<: *authentik-environment
+      # Read by blueprints/megafoon.yaml; only the worker applies blueprints.
+      MEGAFOON_URL: ${MEGAFOON_URL:?set MEGAFOON_URL}
+      MEGAFOON_BACKCHANNEL_URL: ${MEGAFOON_BACKCHANNEL_URL:-${MEGAFOON_URL}}
+      MEGAFOON_OIDC_CLIENT_SECRET: ${MEGAFOON_OIDC_CLIENT_SECRET:?set MEGAFOON_OIDC_CLIENT_SECRET}
+    mem_limit: 1536m
+    networks:
+      # The worker calls the tools (back-channel logout) and checks for updates.
+      - data
+      - egress
+
+volumes:
+  database:
+  data:
+
+networks:
+  data:
+    internal: true
+  egress:
+  edge:
+    external: true
+    name: ${AUTHENTIK_EDGE_NETWORK:?set AUTHENTIK_EDGE_NETWORK}

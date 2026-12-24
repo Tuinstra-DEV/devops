@@ -1,0 +1,13 @@
+---
+# Local use only: reachable on this computer at http://localhost:9000.
+services:
+  server:
+    ports:
+      - "127.0.0.1:${AUTHENTIK_LOCAL_PORT:-9000}:9000"
+
+  worker:
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+networks:
+  edge: !override {}
