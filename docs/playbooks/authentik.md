@@ -179,8 +179,10 @@ docker compose ps
 docker compose logs --tail=100 server worker
 ```
 
-## Nog te kiezen
+## Back-up
 
-Er is geen automatische back-up. Gaat de server verloren, dan zijn de accounts
-en passkeys weg en maakt iedereen een nieuw account. Tools herkennen mensen aan
-een nummer uit deze database, dus daar zijn het dan ook nieuwe personen.
+Er is bewust nog geen automatische back-up, zolang er één gebruiker is. Gaat de
+server verloren, dan maakt die een nieuw account met nieuwe passkeys. Tools
+herkennen mensen aan een nummer uit deze database en zien dan een nieuw persoon.
+Komt er een tweede gebruiker bij, regel dan eerst een dagelijkse kopie buiten de
+server. Voor een update maak je altijd een kopie, zie hierboven.
