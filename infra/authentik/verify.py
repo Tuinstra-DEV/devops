@@ -1,0 +1,76 @@
+"""Check a running authentik against the settings in this folder.
+
+Run after every start, update or change (see docs/playbooks/authentik.md):
+
+    docker compose exec -T worker ak shell -c "$(cat verify.py)"
+
+On a first start authentik applies its blueprints in parallel, and two of them
+can deadlock in PostgreSQL. It retries only once an hour, so retry here.
+"""
+import sys
+import time
+
+from authentik.blueprints.models import BlueprintInstance
+from authentik.blueprints.v1.tasks import apply_blueprint, blueprints_find
+from authentik.brands.models import Brand
+from authentik.core.models import Application
+from authentik.outposts.models import OutpostServiceConnection
+from authentik.policies.models import PolicyBinding
+from authentik.providers.oauth2.models import OAuth2Provider
+
+
+def pending():
+    """Files that are missing in the database, failed, or changed since."""
+    known = {b.path: b for b in BlueprintInstance.objects.filter(enabled=True)}
+    disabled = set(BlueprintInstance.objects.filter(enabled=False).values_list("path", flat=True))
+    names = []
+    for file in blueprints_find():
+        if file.path in disabled or (
+            file.meta and file.meta.labels.get("blueprints.goauthentik.io/instantiate") == "false"
+        ):
+            continue
+        instance = known.get(file.path)
+        if not instance or instance.status != "successful" or instance.last_applied_hash != file.hash:
+            names.append((file.path, instance))
+    return names
+
+
+deadline = time.monotonic() + 240
+retry_at = time.monotonic() + 45
+while (waiting := pending()) and time.monotonic() < deadline:
+    if time.monotonic() > retry_at:
+        for _, item in waiting:
+            if item:
+                apply_blueprint.send_with_options(args=(item.pk,), rel_obj=item)
+                time.sleep(5)
+        retry_at = time.monotonic() + 45
+    time.sleep(3)
+
+problems = [f"blueprint not applied: {path}" for path, _ in pending()]
+
+brand = Brand.objects.filter(default=True).select_related("flow_authentication").first()
+if not brand or not brand.flow_authentication or brand.flow_authentication.slug != "passkey-login":
+    problems.append("the default login is not the passkey login")
+if brand and brand.flow_recovery_id:
+    problems.append("a public recovery flow is switched on")
+for slug in ("default-authentication-flow", "default-password-change"):
+    if not PolicyBinding.objects.filter(
+        target__flow__slug=slug, policy__name="deny-password-flows", enabled=True
+    ).exists():
+        problems.append(f"password flow is open: {slug}")
+for application in Application.objects.all():
+    if not PolicyBinding.objects.filter(
+        target=application, group__isnull=False, enabled=True, negate=False
+    ).exists():
+        problems.append(f"application is open to every account: {application.slug}")
+for provider in OAuth2Provider.objects.all():
+    if not provider.signing_key_id:
+        problems.append(f"provider has no signing key: {provider.name}")
+if OutpostServiceConnection.objects.exists():
+    problems.append("authentik is connected to a Docker or Kubernetes host")
+
+for problem in problems:
+    print(f"VERIFY FAILED: {problem}")
+if problems:
+    sys.exit(1)
+print("VERIFY OK")

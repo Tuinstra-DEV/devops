@@ -26,6 +26,7 @@ if ! grep -q "Auth0" "README.md"; then
   exit 1
 fi
 
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/test_authentik_contract.py
 ./scripts/workflow-contract-test.sh
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/php-deploy-hostkey-test.py
 ruby ./scripts/heavy-ci-v2-contract-test.rb

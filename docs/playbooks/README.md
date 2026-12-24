@@ -11,6 +11,7 @@ Step-by-step runbooks for handling production deploy incidents.
 | [Rollback](rollback.md) | Manual rollback procedure |
 | [Secrets Leak](secrets-leak.md) | Credentials exposed in logs/repo |
 | [Auth Outage](auth-outage.md) | Auth0 service disruption |
+| [authentik](authentik.md) | Login for internal tools: install, update, recover, move |
 
 ## DRI Model
 

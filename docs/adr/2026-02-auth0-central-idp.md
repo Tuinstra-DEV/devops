@@ -1,6 +1,7 @@
 # ADR: Auth0 as Central Identity Provider
 
-- Status: accepted
+- Status: accepted, amended on 2026-12-24: new internal tools use
+  [authentik](2026-12-authentik-internal-tools.md); existing Auth0 integrations stay
 - Date: 2026-02-06
 - Epic: SC-200 (DevOps Platform)
 - Related stories: SC-231, SC-232, SC-236, SC-237
@@ -75,7 +76,7 @@ platform for AirportToday and Subtrack.
 
 ## Migration and Rollout Notes
 
-- New services adopt Auth0 by default.
+- New services adopt Auth0 by default. (Amended: this no longer applies to internal tools.)
 - Existing services migrate incrementally starting with shared DevOps integrations.
 - Migration plans must include rollback and coexistence strategy for legacy identity providers.
 

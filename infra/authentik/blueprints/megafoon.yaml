@@ -1,0 +1,83 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+---
+version: 1
+metadata:
+  name: Tuinstra - Megafoon
+entries:
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Provider authorization flow (implicit consent)
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Invalidation flow
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: System - OAuth2 Provider - Scopes
+      required: true
+
+  - model: authentik_core.group
+    id: group
+    identifiers:
+      name: megafoon
+    attrs:
+      is_superuser: false
+
+  - model: authentik_providers_oauth2.oauth2provider
+    id: provider
+    identifiers:
+      name: megafoon
+    attrs:
+      client_type: confidential
+      client_id: megafoon
+      client_secret: !Env MEGAFOON_OIDC_CLIENT_SECRET
+      # Refreshing returns the current groups: that is how Megafoon learns that
+      # somebody was taken out of the group. authentik sends no message for it.
+      grant_types: [authorization_code, refresh_token]
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      # Logging out of Megafoon also ends the login here. The built-in provider
+      # flow keeps it alive, and then the next login needs no passkey.
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+      redirect_uris:
+        - matching_mode: strict
+          redirect_uri_type: authorization
+          url: !Format ["%s/api/auth/callback", !Env MEGAFOON_URL]
+        - matching_mode: strict
+          redirect_uri_type: logout
+          url: !Format ["%s/login", !Env MEGAFOON_URL]
+      logout_method: backchannel
+      logout_uri: !Format ["%s/api/auth/backchannel-logout", !Env MEGAFOON_BACKCHANNEL_URL]
+      # A fixed number per account: it survives a new e-mail address or name.
+      sub_mode: user_uuid
+      issuer_mode: per_provider
+      include_claims_in_id_token: true
+      signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+      # "profile" carries the "groups" claim. E-mail is left out on purpose.
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-offline_access]]
+
+  - model: authentik_core.application
+    id: application
+    identifiers:
+      slug: megafoon
+    attrs:
+      name: Megafoon
+      provider: !KeyOf provider
+      policy_engine_mode: any
+      meta_launch_url: !Format ["%s/app", !Env MEGAFOON_URL]
+
+  # Without this binding every account may open the application.
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf application
+      group: !KeyOf group
+      order: 0
+    attrs:
+      enabled: true
+      negate: false

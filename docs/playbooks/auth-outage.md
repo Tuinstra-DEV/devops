@@ -1,6 +1,7 @@
 # Auth Outage Playbook
 
 **Trigger:** Auth0 service disruption affecting user authentication.
+For internal tools that log in through `login.tuinstra.dev`, see [authentik](authentik.md).
 
 ## Symptoms
 
