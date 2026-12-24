@@ -46,6 +46,39 @@ class LogoutReceiver(BaseHTTPRequestHandler):
         pass
 
 
+# A software passkey. It runs in the worker, which has the needed libraries.
+PASSKEY = """
+import base64, hashlib, json, os, struct, sys
+import cbor2
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+ask = json.load(sys.stdin)
+client = json.dumps({"type": ask["type"], "challenge": ask["challenge"],
+                     "origin": ask["origin"], "crossOrigin": False}).encode()
+flags = 0x01 | (0x04 if ask["verified"] else 0)
+rp = hashlib.sha256(b"localhost").digest()
+if ask["type"] == "webauthn.create":
+    key, credential = ec.generate_private_key(ec.SECP256R1()), os.urandom(32)
+    point = key.public_key().public_numbers()
+    cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: point.x.to_bytes(32), -3: point.y.to_bytes(32)})
+    data = rp + struct.pack(">BI", flags | 0x40, 0) + bytes(16)
+    data += struct.pack(">H", 32) + credential + cose
+    response = {"attestationObject": b64(cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": data}))}
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                            serialization.NoEncryption()).decode()
+else:
+    pem, credential = ask["key"], base64.urlsafe_b64decode(ask["id"] + "=")
+    key = serialization.load_pem_private_key(pem.encode(), None)
+    data = rp + struct.pack(">BI", flags, 0)
+    signature = key.sign(data + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256()))
+    response = {"authenticatorData": b64(data), "signature": b64(signature), "userHandle": None}
+response["clientDataJSON"] = b64(client)
+print(json.dumps({"key": pem, "credential": {"id": b64(credential), "rawId": b64(credential),
+      "type": "public-key", "clientExtensionResults": {}, "response": response}}))
+"""
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *_):
         return None
@@ -98,10 +131,10 @@ def check(condition, message):
     print(f"ok   {message}")
 
 
-def compose(*args, env=None, capture=False):
+def compose(*args, env=None, capture=False, stdin=None):
     command = ["docker", "compose", "--project-name", PROJECT, "--env-file", os.devnull]
     command += ["-f", str(ROOT / "compose.yml"), "-f", str(ROOT / "compose.local.yml"), *args]
-    result = subprocess.run(command, env=env, text=True, encoding="utf-8",
+    result = subprocess.run(command, env=env, text=True, encoding="utf-8", input=stdin,
                             stdout=subprocess.PIPE if capture else None,
                             stderr=subprocess.PIPE if capture else None)
     if result.returncode:
@@ -131,6 +164,31 @@ def signed_in(env, username):
     if status != 302 or "authentik_session" not in browser.cookies:
         raise AssertionError(f"login link for {username} failed: {status} {location}")
     return browser
+
+
+def answer_flow(browser, slug, answer):
+    """Submit one answer to a login or setup flow and return what comes next."""
+    url = f"/api/v3/flows/executor/{slug}/?query="
+    headers = {"Accept": "application/json", "Content-Type": "application/json",
+               "X-authentik-CSRF": browser.cookies.get("authentik_csrf", "")}
+    status, location, body = browser.request(url, json.dumps(answer).encode(), headers)
+    return browser.flow(slug) if status in (301, 302) else json.loads(body)
+
+
+def passkey(env, kind, challenge, verified=True, key=None):
+    ask = {"type": f"webauthn.{kind}", "challenge": challenge, "origin": BASE, "verified": verified}
+    if key:
+        ask |= {"key": key["key"], "id": key["credential"]["id"]}
+    return json.loads(compose("exec", "-T", "worker", "python", "-c", PASSKEY,
+                              env=env, capture=True, stdin=json.dumps(ask)))
+
+
+def passkey_login(env, key, verified=True):
+    browser = Browser()
+    asked = browser.flow("passkey-login")["device_challenges"][0]["challenge"]["challenge"]
+    signed = passkey(env, "get", asked, verified, key)
+    return browser, answer_flow(browser, "passkey-login", {
+        "component": "ak-stage-authenticator-validate", "webauthn": signed["credential"]})
 
 
 def authorize(browser, redirect_uri=CALLBACK):
@@ -219,8 +277,26 @@ print("RESULT " + json.dumps({"uuid": str(member.uuid)}))
     check("passkey-login" in str(Browser().request("/flows/-/default/authentication/")[1]),
           "the default login is the passkey login")
 
+    # A new account: one login link, then a passkey
+    member = Browser()
+    link = login_link(env, "member")
+    member.request(link)
+    check(Browser().request(link)[0] == 404, "a login link works only once")
+    setup = "default-authenticator-webauthn-setup"
+    asked = member.flow(setup)["registration"]
+    check(asked["authenticatorSelection"]["residentKey"] == "required"
+          and asked["authenticatorSelection"]["userVerification"] == "required",
+          "a new passkey must work without a username and ask for verification")
+    key = passkey(env, "create", asked["challenge"])
+    done = answer_flow(member, setup, {"component": "ak-stage-authenticator-webauthn",
+                                       "response": key["credential"]})
+    check(done["component"] == "xak-flow-redirect", "a passkey can be registered")
+    _, refused = passkey_login(env, key, verified=False)
+    check("response_errors" in refused, "a passkey without fingerprint, face or PIN is refused")
+    member, done = passkey_login(env, key)
+    check(done["component"] == "xak-flow-redirect", "logging in with the passkey works")
+
     # Megafoon: member
-    member = signed_in(env, "member")
     code, verifier, last = authorize(member)
     check(code, "member of the group gets into Megafoon")
     check(exchange(code, "x" * 64)[0] == 400, "a wrong PKCE verifier is refused")
@@ -264,10 +340,19 @@ Group.objects.get(name="megafoon").users.%s(User.objects.get(username="member"))
 
     # Logging out and blocking reach Megafoon
     check(logouts.empty(), "no logout was sent before logging out")
-    member.flow("default-invalidation-flow")
+    hint = tokens["id_token"]
+    query = {"id_token_hint": hint, "post_logout_redirect_uri": "https://evil.test/"}
+    status, _, _ = member.request("/application/o/megafoon/end-session/?" + urllib.parse.urlencode(query))
+    check(status == 400, "another return address after logging out is refused")
+    query["post_logout_redirect_uri"] = f"{MEGAFOON}/login"
+    member.request("/application/o/megafoon/end-session/?" + urllib.parse.urlencode(query))
+    done = member.flow("default-invalidation-flow")
+    check(done.get("to") == f"{MEGAFOON}/login", "logging out returns to Megafoon's login page")
     path, logout = logouts.get(timeout=60)
     check(path == "/api/auth/backchannel-logout" and logout["sub"] == token["sub"]
           and logout["sid"] == token["sid"], "logging out is reported to Megafoon with sub and sid")
+    check(authorize(member)[0] is None, "after logging out, the next login needs the passkey again")
+
     member = signed_in(env, "member")
     code, verifier, _ = authorize(member)
     _, tokens = exchange(code, verifier)

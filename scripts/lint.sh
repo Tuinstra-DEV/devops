@@ -91,6 +91,7 @@ python3 -c 'compile(open("scripts/gate-pr-security-local-integration.py", encodi
 
 python3 -c 'compile(open("scripts/test-signing-key-check.py", encoding="utf-8").read(), "scripts/test-signing-key-check.py", "exec")'
 
+python3 -c 'from pathlib import Path; [compile(Path(p).read_text(encoding="utf-8"), p, "exec") for p in ("infra/authentik/verify.py", "scripts/authentik-local-test.py")]'
 node --check scripts/verify-gate-release-assurance.mjs
 node --check scripts/gate-observability-fingerprint.mjs
 node --check scripts/collect-gate-symbols.mjs

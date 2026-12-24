@@ -17,6 +17,8 @@ The repository is organized around reusable platform assets:
 
 Auth0 is the accepted central identity provider for the DevOps platform and downstream project integrations (AirportToday and Subtrack). See `docs/adr/2026-02-auth0-central-idp.md` for rationale, guardrails, and tenant strategy under Epic SC-200.
 
+New internal tools use the shared, self-hosted authentik in `infra/authentik` instead. See `docs/adr/2026-12-authentik-internal-tools.md` and the runbook `docs/playbooks/authentik.md`. Existing Auth0 integrations stay as they are.
+
 ## Onboarding
 
 1. Clone the repository.
