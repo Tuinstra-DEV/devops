@@ -106,6 +106,14 @@ class Browser:
             self.cookies[name] = value
         return response.status, response.headers.get("Location"), response.read().decode()
 
+    def request_raw(self, url):
+        """The status of a file that is not text."""
+        try:
+            with self.opener.open(urllib.parse.urljoin(BASE, url), timeout=30) as response:
+                return response.status if response.read() else 0
+        except urllib.error.HTTPError as error:
+            return error.code
+
     def flow(self, slug, query=""):
         url = f"/api/v3/flows/executor/{slug}/?query={urllib.parse.quote(query)}"
         for _ in range(10):
@@ -189,6 +197,22 @@ def passkey_login(env, key, verified=True):
     signed = passkey(env, "get", asked, verified, key)
     return browser, answer_flow(browser, "passkey-login", {
         "component": "ak-stage-authenticator-validate", "webauthn": signed["credential"]})
+
+
+def way_in(browser):
+    """The address of the login page that somebody gets who opens Megafoon."""
+    query = urllib.parse.urlencode({
+        "response_type": "code", "client_id": "megafoon", "redirect_uri": CALLBACK,
+        "scope": "openid", "state": "state", "code_challenge_method": "S256",
+        "code_challenge": base64.urlsafe_b64encode(bytes(32)).rstrip(b"=").decode(),
+    })
+    location = f"/application/o/authorize/?{query}"
+    for _ in range(5):
+        status, following, _ = browser.request(location)
+        if status not in (301, 302):
+            break
+        location = following
+    return location
 
 
 def authorize(browser, redirect_uri=CALLBACK):
@@ -276,6 +300,26 @@ print("RESULT " + json.dumps({"uuid": str(member.uuid)}))
         check(Browser().flow(slug)["component"] == "ak-stage-access-denied", f"closed: {slug}")
     check("passkey-login" in str(Browser().request("/flows/-/default/authentication/")[1]),
           "the default login is the passkey login")
+
+    # The look: Tuinstra.DEV everywhere, and Megafoon on its own way in
+    style = (ROOT / "blueprints" / "login.css").read_text(encoding="utf-8")
+    for address in sorted(set(re.findall(r'url\("(/[^"]+)"\)', style))):
+        check(Browser().request_raw(address) == 200, f"served: {address.rsplit('/', 1)[1]}")
+    status, _, page = Browser().request("/if/flow/passkey-login/")
+    check(status == 200 and 'lang="nl"' in page and "Tuinstra.DEV" in page and "--login-name" in page,
+          "the login page is in Dutch and has the look of Tuinstra.DEV")
+    own = Browser().flow("megafoon-login")
+    check(own["flow_info"]["title"] == "Inloggen bij Megafoon" and own["component"] == answer["component"]
+          and own["device_challenges"][0]["challenge"]["userVerification"] == "required",
+          "Megafoon has its own login page, which asks the same")
+    check("/if/flow/megafoon-login/" in way_in(Browser()), "who opens Megafoon gets that page")
+    shell(env, """
+from authentik.brands.models import Brand
+Brand.objects.filter(default=True).update(branding_custom_css="old")
+""")
+    out = compose("exec", "-T", "worker", "ak", "shell", "-c", verify, env=env, capture=True)
+    check("VERIFY OK" in out and "--login-name" in Browser().request("/if/flow/passkey-login/")[2],
+          "verify.py brings in a changed style sheet")
 
     # A new account: one login link, then a passkey
     member = Browser()

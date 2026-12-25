@@ -9,14 +9,21 @@ can deadlock in PostgreSQL. It retries only once an hour, so retry here.
 """
 import sys
 import time
+from pathlib import Path
 
 from authentik.blueprints.models import BlueprintInstance
 from authentik.blueprints.v1.tasks import apply_blueprint, blueprints_find
 from authentik.brands.models import Brand
 from authentik.core.models import Application
+from authentik.flows.models import Flow
 from authentik.outposts.models import OutpostServiceConnection
 from authentik.policies.models import PolicyBinding
 from authentik.providers.oauth2.models import OAuth2Provider
+
+
+# The look of the login pages. authentik only notices a change in a blueprint
+# itself, not in the style sheet that login.yaml reads.
+LOGIN, STYLE = "tuinstra/login.yaml", Path("/blueprints/tuinstra/login.css").read_text().strip()
 
 
 def pending():
@@ -30,7 +37,10 @@ def pending():
         ):
             continue
         instance = known.get(file.path)
-        if not instance or instance.status != "successful" or instance.last_applied_hash != file.hash:
+        old_style = file.path == LOGIN and not Brand.objects.filter(
+            default=True, branding_custom_css=STYLE
+        ).exists()
+        if old_style or not instance or instance.status != "successful" or instance.last_applied_hash != file.hash:
             names.append((file.path, instance))
     return names
 
@@ -51,6 +61,18 @@ problems = [f"blueprint not applied: {path}" for path, _ in pending()]
 brand = Brand.objects.filter(default=True).select_related("flow_authentication").first()
 if not brand or not brand.flow_authentication or brand.flow_authentication.slug != "passkey-login":
     problems.append("the default login is not the passkey login")
+megafoon = OAuth2Provider.objects.filter(name="megafoon").select_related("authentication_flow").first()
+if not megafoon or not megafoon.authentication_flow or megafoon.authentication_flow.slug != "megafoon-login":
+    problems.append("Megafoon does not have its own login page")
+# A login page of a project differs in looks only.
+steps = {
+    flow.slug: list(flow.flowstagebinding_set.order_by("order").values_list("stage__name", flat=True))
+    for flow in Flow.objects.filter(slug__in=("passkey-login", "megafoon-login"))
+}
+if steps.get("megafoon-login") != ["passkey-login-validate", "passkey-login-session"] or steps[
+    "megafoon-login"
+] != steps.get("passkey-login"):
+    problems.append("the login of Megafoon does not ask the same as the default login")
 if brand and brand.flow_recovery_id:
     problems.append("a public recovery flow is switched on")
 for slug in ("default-authentication-flow", "default-password-change"):

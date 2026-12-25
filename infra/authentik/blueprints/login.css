@@ -1,0 +1,331 @@
+/*
+ * The look of every page on the login address. authentik puts this sheet in the page and inside each of its components.
+ *
+ * Colours, letters, logo and picture are variables. The first block is Tuinstra.DEV, and that is what a project gets.
+ * A project with a face of its own has a login flow of its own, and one block here with the variables that differ.
+ * Nothing here may touch the screens for administrators, which load the same sheet.
+ */
+@font-face { font-family: "Login Mono"; src: url("/static/dist/assets/tuinstra/plex-mono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Login Mono"; src: url("/static/dist/assets/tuinstra/plex-mono-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Login Sans"; src: url("/static/dist/assets/tuinstra/plex-sans-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Login Inter"; src: url("/static/dist/assets/tuinstra/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+/* ---- Tuinstra.DEV: the default ---- */
+body:has(ak-flow-executor, .pf-c-login) {
+  --login-name: "Tuinstra.DEV";
+  --login-logo: url("/static/dist/assets/tuinstra/tuinstra.svg");
+  --login-logo-size: 32px;
+  --login-logo-font: 600 18px/1 "Login Mono", ui-monospace, monospace;
+  --login-ground: #111;
+  --login-glow: none;
+  --login-bar: #111;
+  --login-line: #2a2a2a;
+  --login-font: "Login Sans", ui-sans-serif, system-ui, sans-serif;
+  --login-button-font: 600 15px/1.2 "Login Mono", ui-monospace, monospace;
+  --login-title-font: 600 clamp(40px, 5vw, 72px)/1.05 "Login Mono", ui-monospace, monospace;
+  --login-title-low: 600 34px/1.05 "Login Mono", ui-monospace, monospace;
+  --login-title-spacing: -.04em;
+  --login-cursor: "";
+  --login-radius: 0;
+  --login-ledge: none;
+  --login-press: 1px;
+  --login-box: #1a1a1a;
+  --login-box-edge: #3a3a3a;
+  --login-focus: #ffd83d;
+  --login-picture: url("/static/dist/assets/tuinstra/tuinstra-beeld.svg");
+  --login-picture-place: right -3vw bottom -1px / min(50vw, 74vh) auto;
+  --login-picture-phone: var(--login-picture);
+  --login-picture-phone-place: right -24px bottom -1px / min(74vw, 38vh) auto;
+  /* Under the words, and next to them when there is little height. */
+  --login-picture-stacked: auto min(100% - 330px, 380px);
+  --login-picture-low: auto 70%;
+  --login-picture-room: 220px;
+  /* The choice of a language, and the line about authentik. */
+  --login-extras: flex;
+}
+
+/* ---- Megafoon: the same picture as its own login screen ---- */
+body:has(ak-flow-executor[slug="megafoon-login"]) {
+  --login-name: "Megafoon";
+  --login-logo: url("/static/dist/assets/tuinstra/megafoon.svg");
+  --login-logo-size: 26px;
+  --login-logo-font: 700 17px/1 "Login Inter", system-ui, sans-serif;
+  --login-ground: #c42e14;
+  --login-glow: radial-gradient(1100px 620px at 82% 68px, rgb(255 255 255 / 10%), transparent 70%);
+  --login-bar: #121213;
+  --login-line: #2a2a2b;
+  --login-font: "Login Inter", system-ui, sans-serif;
+  --login-button-font: 600 16px/1.2 "Login Inter", system-ui, sans-serif;
+  --login-title-font: 700 clamp(42px, 5.2vw, 76px)/.98 "Login Inter", system-ui, sans-serif;
+  --login-title-low: 700 34px/.98 "Login Inter", system-ui, sans-serif;
+  --login-title-spacing: -.055em;
+  --login-cursor: none;
+  --login-radius: 10px;
+  --login-ledge: 0 3px 0 #8d7418, 0 10px 28px rgb(255 216 61 / 22%);
+  --login-press: 3px;
+  --login-box: rgb(10 10 11 / 34%);
+  --login-box-edge: rgb(255 255 255 / 24%);
+  --login-focus: #fff;
+  --login-picture: url("/static/dist/assets/tuinstra/megafoon.webp");
+  --login-picture-place: right bottom / auto min(100%, 58vw);
+  --login-picture-phone: url("/static/dist/assets/tuinstra/megafoon-telefoon.webp");
+  --login-picture-phone-place: right bottom / 100% auto;
+  --login-picture-stacked: auto min(100% - 300px, 520px);
+  --login-picture-low: auto 100%;
+  --login-picture-room: 380px;
+  --login-extras: none;
+}
+@media (max-width: 359px) { body:has(ak-flow-executor[slug="megafoon-login"]) { --login-title-font: 700 36px/.98 "Login Inter", system-ui, sans-serif; } }
+
+/* ---- The page: a bar, the words on the left, the picture on the right ---- */
+body:has(ak-flow-executor, .pf-c-login) { margin: 0; background: var(--login-ground); }
+
+.pf-c-login {
+  --login-edge: max(56px, calc((100% - 1320px) / 2));
+  --pf-global--Color--100: #f4f4f2;
+  --pf-global--Color--200: #d6d6d2;
+  --pf-global--Color--light-100: #f4f4f2;
+  --pf-global--Color--dark-100: #f4f4f2;
+  --pf-global--Color--dark-200: #d6d6d2;
+  --pf-global--link--Color: #fff;
+  --pf-global--link--Color--hover: #fff;
+  --pf-global--FontFamily--sans-serif: var(--login-font);
+  --pf-global--FontFamily--heading--sans-serif: var(--login-font);
+  --ak-c-login__main--BackgroundColor: transparent;
+  --ak-c-login__main--Color: #f4f4f2;
+  --ak-c-login__main--BoxShadow: none;
+  --ak-c-login__footer--Color: #d6d6d2;
+  --ak-c-login--BackgroundColorOverlay: transparent;
+  --ak-global--BackgroundContrastFilter: none;
+  position: relative;
+  isolation: isolate;
+  display: grid !important;
+  grid-template: 68px minmax(0, 1fr) auto / minmax(0, 5fr) minmax(0, 7fr) !important;
+  grid-template-areas: "bar bar" "words picture" "foot foot" !important;
+  column-gap: 40px;
+  min-height: 100dvh;
+  padding: 0 var(--login-edge) !important;
+  overflow: hidden;
+  background: var(--login-glow), var(--login-ground);
+  color: #f4f4f2;
+  color-scheme: dark;
+  font-family: var(--login-font);
+  -webkit-font-smoothing: antialiased;
+}
+.pf-c-login::before {
+  content: "" !important;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 0 !important;
+  height: 67px !important;
+  border-bottom: 1px solid var(--login-line);
+  background: var(--login-bar) !important;
+  box-shadow: none !important;
+}
+.pf-c-login::after {
+  content: "" !important;
+  position: absolute;
+  inset: 68px 0 0;
+  z-index: -1 !important;
+  height: auto !important;
+  background: var(--login-picture) no-repeat var(--login-picture-place);
+}
+.pf-c-login__header { grid-area: bar !important; margin: 0 !important; }
+.pf-c-login__main {
+  position: static !important;
+  grid-area: words !important;
+  align-self: center;
+  justify-content: flex-start !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  padding: 56px 0 80px;
+  background: none !important;
+}
+.pf-c-login__main-header, .pf-c-login__main-body, .pf-c-login__main-footer { padding: 0 !important; }
+
+/* The logo in the bar. The name behind it is text, so it stays sharp and readable. */
+.pf-c-login__main-header.pf-c-brand {
+  position: absolute;
+  top: 0;
+  left: var(--login-edge);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  height: 68px;
+}
+.pf-c-login__main-header.pf-c-brand::after { content: var(--login-name); color: #f4f4f2; font: var(--login-logo-font); letter-spacing: -.02em; }
+.pf-c-login__main-header.pf-c-brand .branding-logo { content: var(--login-logo); width: var(--login-logo-size); height: var(--login-logo-size); }
+
+/* The language, on the right of the bar. */
+.pf-c-login [part="locale-select"] { display: var(--login-extras); align-items: center; position: absolute; inset: 12px var(--login-edge) auto auto !important; z-index: 2; height: 44px; color: #d6d6d2 !important; font: 400 14px/1.5 var(--login-font); }
+.pf-c-login ak-locale-select { --ak-c-locale-select__select--PaddingInlineStart: 34px; --ak-c-locale-select__select--PaddingInlineEnd: 0; padding: 0; }
+.pf-c-login ak-locale-select::part(select) { width: auto; min-height: 44px; margin: 0; field-sizing: content; opacity: 1; }
+.pf-c-login ak-locale-select::part(label) { inset-block: 11px auto; padding: 0; }
+.pf-c-login ak-locale-select:focus-within { outline: 2px solid var(--login-focus); outline-offset: 3px; }
+
+/* The title. */
+:host(ak-flow-card) .pf-c-title.pf-m-3xl, .pf-c-login .pf-c-title.pf-m-3xl {
+  display: block;
+  overflow: visible;
+  color: #f4f4f2;
+  font: var(--login-title-font);
+  letter-spacing: var(--login-title-spacing);
+  text-wrap: balance;
+}
+:host(ak-flow-card) .pf-c-title.pf-m-3xl::after, .pf-c-login .pf-c-title.pf-m-3xl::after {
+  content: var(--login-cursor);
+  display: inline-block;
+  width: .52em;
+  height: 1.02em;
+  /* There is a space behind the title in the page. */
+  margin-left: -.44em;
+  background: #ffd83d;
+  vertical-align: -.15em;
+}
+
+/* What is going on, with a circle that turns while the browser waits for the passkey. */
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) { --login-flat: 0; --login-row: flex; --login-side: left; color: #f4f4f2; }
+:host(ak-empty-state) .pf-c-empty-state { justify-content: var(--login-side, center); padding: var(--login-flat, var(--pf-c-empty-state--PaddingTop) var(--pf-c-empty-state--PaddingRight) var(--pf-c-empty-state--PaddingBottom) var(--pf-c-empty-state--PaddingLeft)); text-align: var(--login-side, center); }
+:host(ak-empty-state) .pf-c-empty-state__content { display: var(--login-row, block); flex-wrap: wrap; align-items: center; gap: 0 12px; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) ak-empty-state { display: block; max-width: 460px; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) ak-empty-state[loading], :host(ak-flow-card) .pf-c-login__main-body > ak-empty-state { box-sizing: border-box; width: fit-content; min-height: 54px; padding: 15px 20px 15px 18px; border-radius: var(--login-radius); background: var(--login-box); box-shadow: inset 0 0 0 1px var(--login-box-edge); }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) ak-empty-state::part(spinner), :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) ak-empty-state::part(heading), :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) ak-empty-state::part(body) { margin: 0; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) ak-empty-state::part(spinner), :host(ak-flow-card) .pf-c-login__main-body > ak-empty-state::part(spinner) {
+  --pf-global--primary-color--100: transparent;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  overflow: hidden;
+  border: 2.5px solid rgb(255 255 255 / 28%);
+  border-top-color: #ffd83d;
+  border-radius: 50%;
+  animation: login-turn .8s linear infinite;
+}
+@keyframes login-turn { to { rotate: 1turn; } }
+/* Before the page knows what to ask: the same box, where the one that follows will be, so that nothing jumps. */
+:host(ak-flow-card) .pf-c-login__main-body > ak-empty-state { --login-flat: 0; --login-row: flex; --login-side: left; display: block; margin-top: 107px; }
+:host(ak-flow-card) .pf-c-login__main-body > ak-empty-state::part(heading) { margin: 0; color: inherit; font: 400 16px/1.5 var(--login-font); }
+body:has(ak-flow-executor) .pf-c-spinner { --pf-c-spinner--Color: #ffd83d; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) ak-empty-state::part(icon) { display: none; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) ak-empty-state::part(heading) { flex: 1; color: inherit; font: 400 19px/1.5 var(--login-font); }
+
+/* Buttons. */
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) .pf-c-button.pf-m-primary, .pf-c-login .pf-c-button.pf-m-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 54px;
+  padding: 0 24px;
+  border-radius: var(--login-radius);
+  background: #ffd83d;
+  color: #10100e;
+  box-shadow: var(--login-ledge);
+  font: var(--login-button-font);
+  transition: transform .18s cubic-bezier(.2, 1.35, .4, 1), box-shadow .18s;
+}
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) .pf-c-button.pf-m-primary::after, .pf-c-login .pf-c-button.pf-m-primary::after { display: none; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) .pf-c-button.pf-m-primary:hover, .pf-c-login .pf-c-button.pf-m-primary:hover { background: #ffe05c; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) .pf-c-button.pf-m-primary:active, .pf-c-login .pf-c-button.pf-m-primary:active { transform: translateY(var(--login-press)); box-shadow: none; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) :focus-visible, .pf-c-login :focus-visible { outline: 2px solid var(--login-focus); outline-offset: 3px; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) .pf-c-form { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin-top: 22px; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) .pf-c-form > fieldset { overflow: visible; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) .pf-c-form > fieldset :is(button, a) { margin-top: 28px; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) ak-empty-state[loading] { margin-top: 28px; }
+.pf-c-login .pf-c-form { margin-top: 22px; }
+
+/* Who is logged in. */
+:host(ak-stage-authenticator-validate-webauthn) ak-form-static { margin: 0; }
+:host(ak-stage-authenticator-webauthn) ak-form-static { display: flex; justify-content: flex-start; align-items: center; gap: 4px 20px; margin-bottom: 14px; }
+.ak-c-form-static { justify-content: flex-start !important; gap: 4px 20px !important; margin: 0 !important; }
+.ak-c-form-static .primary-content { flex: 0 1 auto !important; }
+.pf-c-login .links a, :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) ak-form-static a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+
+/*
+ * authentik has no Dutch for these sentences, or Dutch that nobody says. The original gets no size and ours comes after
+ * it. When something went wrong a screen reader still reads both: hiding the original would also take away its alarm.
+ * Only in Dutch: who chooses another language reads what authentik wrote.
+ */
+:host(ak-stage-authenticator-validate-webauthn:lang(nl)) .pf-c-form:has(ak-empty-state[loading])::before { content: "Gebruik je vingerafdruk, gezicht of pincode. Daarna ga je vanzelf verder."; }
+:host(ak-stage-authenticator-webauthn:lang(nl)) .pf-c-form:has(ak-empty-state[loading])::before { content: "Volg de stappen op je scherm. Met deze passkey log je straks in, zonder wachtwoord."; }
+:host(ak-stage-authenticator-webauthn) .pf-c-form > ak-form-static { order: -1; }
+:host(ak-stage-authenticator-webauthn:lang(nl)) ak-form-static a { font-size: 0; }
+:host(ak-stage-authenticator-webauthn:lang(nl)) ak-form-static a::before { content: "Niet jij?"; font-size: 16px; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) .pf-c-form::before { max-width: 460px; font: 400 19px/1.5 var(--login-font); text-wrap: pretty; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn):lang(nl)) ak-empty-state > :is(div, span, p) { font-size: 0; line-height: 0; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn):lang(nl)) ak-empty-state > :is(div, span, p)::after { content: "Inloggen is niet gelukt. Misschien duurde het te lang, of heb je het gestopt."; display: block; font-size: 19px; line-height: 1.5; }
+:host(ak-stage-authenticator-webauthn:lang(nl)) ak-empty-state > span::after { content: "De passkey is niet opgeslagen. Misschien duurde het te lang, of staat hij al op dit apparaat."; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn):lang(nl)) ak-empty-state[loading] > :is(div, span) { visibility: hidden; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn):lang(nl)) ak-empty-state[loading] > :is(div, span)::after { content: "Wachten op je passkey"; display: inline; font-size: 16px; visibility: visible; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn):lang(nl)) ak-empty-state ~ p { display: none; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn):lang(nl)) button.pf-m-primary { font-size: 0; }
+:host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn):lang(nl)) button.pf-m-primary::before { content: "Opnieuw proberen"; font: var(--login-button-font); }
+
+/* The page that keeps somebody out. Another account is what helps, so that is the yellow button. */
+.pf-c-login__main:has(.pf-icon-error-circle-o) .pf-c-form { display: flex; flex-wrap: wrap; gap: 12px; max-width: 500px; }
+.pf-c-login__main:has(.pf-icon-error-circle-o) .pf-c-form :is(.pf-c-form__group:has(.links), .ak-c-form-static, .links) { display: contents; }
+.pf-c-login__main:has(.pf-icon-error-circle-o) .pf-c-form :is(.primary-content, h1, .pf-c-form__group) { flex: 0 0 100% !important; }
+.pf-c-login__main:has(.pf-icon-error-circle-o) .pf-c-form .pf-c-form__group:has(#ak-back-home) { flex: none !important; order: 3; margin: 0; }
+.pf-c-login__main:has(.pf-icon-error-circle-o) .pf-c-form__group:not(:has(*)) { display: none; }
+.pf-c-login__main .pf-icon-error-circle-o { display: none; }
+.pf-c-login__main .pf-c-title.pf-m-lg { max-width: 460px; margin-bottom: 12px; color: inherit; font: 400 19px/1.5 var(--login-font); }
+.pf-c-login__main:has(.pf-icon-error-circle-o) .links a { order: 2; padding: 0 24px; min-height: 54px; border-radius: var(--login-radius); background: #ffd83d; color: #10100e; box-shadow: var(--login-ledge); font: var(--login-button-font); text-decoration: none; }
+.pf-c-login__main:has(.pf-icon-error-circle-o) .links a:hover { background: #ffe05c; }
+.pf-c-login__main:has(.pf-icon-error-circle-o) .links a:active { transform: translateY(var(--login-press)); box-shadow: none; }
+.pf-c-login__main:has(.pf-icon-error-circle-o) #ak-back-home, .pf-c-login__main:has(.pf-icon-error-circle-o) #ak-back-home:hover { background: var(--login-box); color: #f4f4f2; box-shadow: inset 0 0 0 1px #858585; }
+.pf-c-login__main:has(.pf-icon-error-circle-o):lang(nl) :is(.pf-m-3xl, h1.pf-m-lg span, .links a, #ak-back-home) { font-size: 0; }
+.pf-c-login__main:has(.pf-icon-error-circle-o):lang(nl) .pf-m-3xl::before { content: "Je hebt geen toegang"; font: var(--login-title-font); letter-spacing: var(--login-title-spacing); }
+.pf-c-login__main:has(.pf-icon-error-circle-o):lang(nl) .pf-m-3xl::after { margin-left: .08em; font: var(--login-title-font); }
+.pf-c-login__main:has(.pf-icon-error-circle-o):lang(nl) h1.pf-m-lg span::after { content: "Met dit account kun je deze app niet openen. Log in met een ander account, of vraag toegang aan wie je uitnodigde."; font-size: 19px; }
+.pf-c-login__main:has(.pf-icon-error-circle-o):lang(nl) .links a::before { content: "Ander account gebruiken"; font: var(--login-button-font); }
+.pf-c-login__main:has(.pf-icon-error-circle-o):lang(nl) #ak-back-home::before { content: "Naar je overzicht"; font: var(--login-button-font); }
+
+/* The footer: who made this. */
+.pf-c-login__footer { display: var(--login-extras) !important; grid-area: foot !important; justify-content: flex-start !important; max-width: none !important; min-height: 0 !important; padding: 0 0 22px !important; background: none !important; font-size: 13px; }
+ak-brand-links[name="flow-links"] ul { display: block !important; }
+
+@media (max-width: 1199px) { .pf-c-login { --login-edge: 32px; } }
+@media (max-width: 899px) {
+  .pf-c-login { grid-template: 68px auto minmax(var(--login-picture-room), 1fr) auto / minmax(0, 1fr) !important; grid-template-areas: "bar" "words" "picture" "foot" !important; }
+  .pf-c-login::after { background-size: var(--login-picture-stacked); }
+  .pf-c-login__main { align-self: start; padding: 48px 0 0; }
+}
+@media (max-width: 759px) { .pf-c-login { --login-edge: 20px; } .pf-c-login__main { padding-top: 36px; } }
+@media (max-width: 559px) {
+  /* Only the sign; the name of the language does not fit next to the logo on a small phone. */
+  .pf-c-login ak-locale-select::part(select) { width: 44px; opacity: 0; }
+  .pf-c-login ak-locale-select::part(label) { inset-inline: 12px auto; }
+  .pf-c-login::after { background: var(--login-picture-phone) no-repeat var(--login-picture-phone-place); }
+  .pf-c-login__main:has(.pf-icon-error-circle-o) :is(.links a, .pf-c-form__group:has(#ak-back-home), #ak-back-home) { flex: 0 0 100% !important; width: 100%; justify-content: center; }
+  :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) .pf-c-form > fieldset, :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) .pf-c-form > fieldset .pf-c-button.pf-m-primary, :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) ak-empty-state[loading], :host(ak-flow-card) .pf-c-login__main-body > ak-empty-state { width: 100%; }
+  :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) ak-empty-state[loading], :host(ak-flow-card) .pf-c-login__main-body > ak-empty-state { --login-side: center; }
+}
+/* A phone on its side, or a laptop at 200%. */
+@media (min-width: 560px) and (max-height: 520px) {
+  .pf-c-login { grid-template: 68px minmax(0, 1fr) auto / minmax(0, 1.15fr) minmax(0, 1fr) !important; grid-template-areas: "bar bar" "words picture" "foot foot" !important; --login-title-font: var(--login-title-low); }
+  .pf-c-login::after { background-size: var(--login-picture-low); }
+  .pf-c-login__main { align-self: center; padding: 20px 0 22px; }
+  :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) .pf-c-form, .pf-c-login .pf-c-form { margin-top: 10px; }
+  :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) .pf-c-form::before, .pf-c-login__main .pf-c-title.pf-m-lg { font-size: 16px; }
+  :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) ak-empty-state:not([loading])::part(heading), :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn):lang(nl)) ak-empty-state:not([loading]) > :is(div, span, p)::after, .pf-c-login__main:has(.pf-icon-error-circle-o):lang(nl) h1.pf-m-lg span::after { font-size: 16px; }
+  :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) ak-empty-state[loading], :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) .pf-c-form > fieldset .pf-c-button.pf-m-primary { min-height: 48px; margin-top: 16px; padding-block: 12px; }
+  .pf-c-login__main:has(.pf-icon-error-circle-o) .pf-c-form { gap: 8px 12px; }
+  .pf-c-login__main:has(.pf-icon-error-circle-o) .pf-c-title.pf-m-lg { margin-bottom: 4px; }
+  .pf-c-login__main:has(.pf-icon-error-circle-o) .pf-c-form :is(.links a, #ak-back-home) { min-height: 48px; }
+  :host(ak-flow-card) .pf-c-login__main-body > ak-empty-state { min-height: 48px; margin-top: 74px; padding-block: 12px; }
+}
+@media (min-width: 2400px) {
+  .pf-c-login { --login-edge: max(100px, calc((100% - 1840px) / 2)); }
+  .pf-c-login__main > :not(.pf-c-brand) { zoom: 1.32; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) ak-empty-state::part(spinner), :host(ak-flow-card) .pf-c-login__main-body > ak-empty-state::part(spinner) { animation: none; }
+  :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) .pf-c-button, .pf-c-login :is(.pf-c-button, .links a) { transition: none !important; }
+}
+/* A theme of the computer takes away colours and shadows. Then a border shows what is a button. */
+@media (forced-colors: active) {
+  :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn, ak-stage-access-denied)) .pf-c-button.pf-m-primary, :host(:is(ak-stage-authenticator-validate-webauthn, ak-stage-authenticator-webauthn)) ak-empty-state[loading], .pf-c-login :is(.pf-c-button.pf-m-primary, #ak-back-home), .pf-c-login__main:has(.pf-icon-error-circle-o) .links a { border: 1px solid ButtonText; }
+}

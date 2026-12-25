@@ -54,6 +54,29 @@ class AuthentikContract(unittest.TestCase):
                     for e in entries
                 ), f"{path.name}: application without a group")
 
+    def test_the_look_comes_from_this_repository(self):
+        """A login page that loads something elsewhere tells that place who logs in."""
+        style = re.sub(r"/\*.*?\*/", "", (ROOT / "blueprints/login.css").read_text(encoding="utf-8"), flags=re.S)
+        texts = [style] + [settings(f"blueprints/{p.name}") for p in (ROOT / "blueprints").glob("*.yaml")]
+        used = set()
+        for text in texts:
+            used |= set(re.findall(r"/static/dist/assets/tuinstra/([\w.-]+)", text))
+        self.assertEqual(used, {p.name for p in (ROOT / "assets").iterdir()})
+        self.assertNotIn("@import", style)
+        for address in re.findall(r"url\(\s*[\"']?([^\"')]+)", style):
+            self.assertTrue(address.startswith("/static/dist/assets/tuinstra/"), address)
+        for picture in (ROOT / "assets").glob("*.svg"):
+            self.assertNotRegex(picture.read_text(encoding="utf-8"), r"<script|href=|\son\w+=", picture.name)
+
+    def test_the_style_sheet_leaves_the_administration_alone(self):
+        """authentik loads it there too. Every rule has to name something of the login pages."""
+        style = re.sub(r"/\*.*?\*/", "", (ROOT / "blueprints/login.css").read_text(encoding="utf-8"), flags=re.S)
+        login = re.compile(r"\.pf-c-login|ak-flow-|ak-stage-|ak-brand-links|\.ak-c-form-static|--login-")
+        for selector, rules in re.findall(r"([^{}]+)\{([^{}]*)\}", style):
+            if selector.strip().startswith(("@", "to")):
+                continue
+            self.assertTrue(login.search(selector) or "var(--login-" in rules, selector.strip())
+
     def test_nobody_can_sign_up(self):
         for path in (ROOT / "blueprints").glob("*.yaml"):
             text = settings(f"blueprints/{path.name}")
