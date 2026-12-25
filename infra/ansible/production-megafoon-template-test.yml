@@ -40,6 +40,7 @@
             dest: "{{ rendered.path }}/{{ item.name }}.conf"
             mode: '0600'
           vars:
+            proxy_site_name: "{{ item.name }}"
             proxy_site_domain: "{{ item.domain }}"
             proxy_site_upstream: "{{ item.upstream }}"
             proxy_site_certificate: "{{ item.certificate }}"
@@ -65,7 +66,9 @@
               - site | regex_findall('(?m)^\s*access_log off;$') | length == 2
               - site | regex_findall('(?m)^\s*error_log /dev/null crit;$') | length == 2
               - site | regex_findall('(?m)^\s*(?:access|error)_log ') | length == 4
-              - "('$remote_addr' in site) == (item == 'authentik')"
+              - "('X-Forwarded-For $realip_remote_addr;' in site) == (item == 'authentik')"
+              - "('X-Forwarded-For \"\";' in site) == (item == 'megafoon')"
+              - site is not search('ssl_certificate(_key)? /')
               - "'$proxy_add_x_forwarded_for' not in site"
           vars:
             site: "{{ lookup('ansible.builtin.file', rendered.path + '/' + item + '.conf') }}"

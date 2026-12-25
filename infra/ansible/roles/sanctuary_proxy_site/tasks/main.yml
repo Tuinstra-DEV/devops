@@ -51,6 +51,13 @@
     proxy_site_places.rc > 1 or
     proxy_site_places.stdout_lines | difference([proxy_custom_root + '/tuinstra/' + proxy_site_name + '.conf']) | length > 0
 
+- name: Require the certificate to be there
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, exec, "{{ proxy_container }}", test, -r, "/etc/letsencrypt/live/{{ proxy_site_certificate }}/{{ item }}"]
+  loop: [fullchain.pem, privkey.pem]
+  changed_when: false
+  check_mode: false
+
 - name: Create the directory for our own sites
   ansible.builtin.file:
     path: "{{ proxy_custom_root }}/tuinstra"
@@ -113,16 +120,23 @@
         mode: '0644'
       when: proxy_site_before.stat.exists
 
-    - name: Say that nothing was changed
+    - name: Validate the proxy without the change
+      ansible.builtin.command:
+        argv: [/usr/bin/docker, exec, "{{ proxy_container }}", nginx, -t]
+      register: proxy_site_without
+      changed_when: false
+      failed_when: false
+
+    - name: Say how it is now
       ansible.builtin.fail:
         msg: >-
-          nginx refuses the configuration. The site is as it was and the proxy was not reloaded.
-          Does {{ proxy_site_certificate }} exist in Nginx Proxy Manager? See the message above.
+          nginx refuses the configuration, see the message above. The site is as it was and the proxy was not reloaded.
+          {{ 'The proxy is fine without the change.' if proxy_site_without.rc == 0 else
+             'It refuses without the change too. Every site still runs, but do NOT restart the proxy before this is solved.' }}
 
+# Always, also for a file that an earlier run left there without a reload. Open connections are kept.
 - name: Reload the proxy
   ansible.builtin.command:
     argv: [/usr/bin/docker, exec, "{{ proxy_container }}", nginx, -s, reload]
-  when:
-    - not ansible_check_mode
-    - proxy_site_file.changed or proxy_site_include.changed
-  changed_when: true
+  when: not ansible_check_mode
+  changed_when: proxy_site_file.changed or proxy_site_include.changed

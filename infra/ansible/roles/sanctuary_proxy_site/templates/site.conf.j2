@@ -4,6 +4,12 @@
 # nginx puts the address of the visitor in every error, and that cannot be switched off.
 # So the errors go too. What goes wrong is in the logs of the service itself.
 
+# In a variable, so nginx only reads the certificate when a visitor comes. Written out, a certificate that
+# was deleted would stop nginx at its next start, and every site here with it.
+map $host ${{ proxy_site_name | replace('-', '_') }}_certificate {
+	default /etc/letsencrypt/live/{{ proxy_site_certificate }};
+}
+
 server {
 	listen 80;
 	listen [::]:80;
@@ -27,8 +33,8 @@ server {
 
 	include conf.d/include/ssl-cache.conf;
 	include conf.d/include/ssl-ciphers.conf;
-	ssl_certificate /etc/letsencrypt/live/{{ proxy_site_certificate }}/fullchain.pem;
-	ssl_certificate_key /etc/letsencrypt/live/{{ proxy_site_certificate }}/privkey.pem;
+	ssl_certificate ${{ proxy_site_name | replace('-', '_') }}_certificate/fullchain.pem;
+	ssl_certificate_key ${{ proxy_site_name | replace('-', '_') }}_certificate/privkey.pem;
 
 	client_max_body_size {{ proxy_site_max_body }};
 	gzip_types text/css application/javascript text/javascript application/json image/svg+xml;
@@ -40,9 +46,9 @@ server {
 		proxy_set_header Host $host;
 		proxy_set_header X-Forwarded-Proto $scheme;
 {% if proxy_site_tell_address | bool %}
-		# Not added to what came in: a visitor could send an address along.
-		proxy_set_header X-Forwarded-For $remote_addr;
-		proxy_set_header X-Real-IP $remote_addr;
+		# The address of the connection itself. $remote_addr is what a visitor from a trusted range says it is.
+		proxy_set_header X-Forwarded-For $realip_remote_addr;
+		proxy_set_header X-Real-IP $realip_remote_addr;
 {% else %}
 		proxy_set_header X-Forwarded-For "";
 		proxy_set_header X-Real-IP "";

@@ -171,8 +171,9 @@ uitwisselbaar. Dat gaat via kopie en terugzetten.
 
 ## Kopie maken en terugzetten
 
-De kopie bevat alle accounts en sleutels. Bewaar hem met rechten `0600` en gooi
-hem weg als hij niet meer nodig is.
+De kopie bevat alle accounts, sleutels en inlogpogingen. Bewaar hem met rechten
+`0600` en gooi hem weg als hij niet meer nodig is, **uiterlijk na 30 dagen**. Dat
+belooft de privacypagina van Megafoon, en niets doet het vanzelf.
 
 ```bash
 umask 077

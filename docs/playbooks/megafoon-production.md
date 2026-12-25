@@ -48,13 +48,15 @@ networks:
    adres wijzen als `sanctuary.tuinstra.dev`.
 2. **Certificaten.** Maak in Nginx Proxy Manager, bij SSL Certificates, voor elk
    adres een certificaat van Let's Encrypt. Zet de twee nummers in
-   `infra/ansible/sanctuary/inventory.yml`, bijvoorbeeld `npm-60`, in een PR.
+   `infra/ansible/sanctuary/inventory.yml`, bijvoorbeeld `npm-60`, in een PR. In de
+   schermen lijken ze daarna ongebruikt. Verwijder ze niet: dan werkt dat adres
+   niet meer. De andere sites merken er niets van.
 3. **De login.** `./scripts/production-megafoon login-proxy` maakt het netwerk en
    opent het adres. Zet daarna authentik neer, zie [authentik](authentik.md), en
    controleer met `./scripts/production-megafoon login-proxy-verify`.
 4. **De images.** Zet beide met hun `sha256`-digest in
    `infra/ansible/roles/production_megafoon/defaults/main.yml`, in een PR. Zijn ze
-   privé, zet dan op de server een Docker-login die alleen images mag lezen, in
+   privé, zet dan (na stap 5) op de server een Docker-login die alleen images mag lezen, in
    `/etc/tuinstra/megafoon/docker-config/config.json`, van root en met rechten
    `0600`.
 5. **Het gedeelde geheim.** Dit is `MEGAFOON_OIDC_CLIENT_SECRET` van authentik. Zet
@@ -125,6 +127,7 @@ Verander je hier iets, verander dan ook die tekst.
 |---|---|---|
 | Geen bezoekerslogboek, en geen IP-adres in een storingsmelding | De proxy schrijft voor beide adressen niets op, ook geen fouten. Megafoon krijgt het adres van een bezoeker niet te zien | `verify`, `login-proxy-verify` |
 | Een kopie van de database is na hoogstens 30 dagen weg | `megafoon-copies.timer`, elke nacht | `verify` |
+| Een kopie van de login is na hoogstens 30 dagen weg | met de hand, zie [authentik](authentik.md#kopie-maken-en-terugzetten) | niemand |
 | Inlogpogingen zijn na een jaar weg | instelling van authentik | `verify.py` van authentik |
 
 De prijs: geeft de proxy een foutpagina, dan staat de reden niet in zijn logs.
