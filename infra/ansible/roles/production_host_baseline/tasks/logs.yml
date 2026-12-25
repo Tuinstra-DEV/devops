@@ -1,0 +1,30 @@
+---
+- name: Validate the log age limit
+  ansible.builtin.assert:
+    that: (production_log_max_days | int) == 0 or (production_log_max_days | int) >= 2
+    fail_msg: production_log_max_days is 0 (no limit in days) or at least 2.
+
+- name: Create the journald drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Limit the age of the system journal
+  ansible.builtin.template:
+    src: journald-retention.conf.j2
+    dest: /etc/systemd/journald.conf.d/90-tuinstra-retention.conf
+    owner: root
+    group: root
+    mode: '0644'
+  when: production_log_max_days | int > 0
+  notify: Restart journald
+
+- name: Remove the age limit when it is switched off
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d/90-tuinstra-retention.conf
+    state: absent
+  when: production_log_max_days | int == 0
+  notify: Restart journald

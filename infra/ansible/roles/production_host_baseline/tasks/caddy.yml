@@ -29,6 +29,7 @@
     owner: root
     group: root
     mode: '0644'
+  register: production_caddy_file
 
 - name: Install the Caddy compose definition
   ansible.builtin.template:
@@ -77,15 +78,11 @@
 
 - name: Start the Caddy edge
   ansible.builtin.command:
-    argv:
-      - /usr/bin/docker
-      - compose
-      - --project-directory
-      - /var/www/_platform/caddy
-      - --file
-      - /var/www/_platform/caddy/compose.yml
-      - up
-      - --detach
+    # The container holds on to the Caddyfile it was made with: a replaced file is only seen by a new container.
+    argv: >-
+      {{ ['/usr/bin/docker', 'compose', '--project-directory', '/var/www/_platform/caddy',
+          '--file', '/var/www/_platform/caddy/compose.yml', 'up', '--detach']
+         + (['--force-recreate'] if production_caddy_file.changed else []) }}
   register: production_caddy_up
   changed_when: production_caddy_up.stderr is search('Created|Recreated|Started')
   when: not ansible_check_mode

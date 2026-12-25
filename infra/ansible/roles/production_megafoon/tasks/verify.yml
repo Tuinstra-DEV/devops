@@ -1,0 +1,142 @@
+---
+- name: Inspect the protected Megafoon files
+  ansible.builtin.stat:
+    path: "{{ production_megafoon_secret_root }}/{{ item }}"
+  loop:
+    - oidc-client-secret
+    - megafoon.env
+  register: production_megafoon_protected_files
+
+- name: Verify Megafoon protected file permissions
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+      - item.stat.pw_name == 'root'
+      - item.stat.gr_name == 'root'
+      - item.stat.mode == '0600'
+    quiet: true
+  loop: "{{ production_megafoon_protected_files.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Inspect the Megafoon data directory
+  ansible.builtin.stat:
+    path: "{{ production_megafoon_data_root }}/data"
+  register: production_megafoon_data
+
+- name: Verify only Megafoon can enter its data directory
+  ansible.builtin.assert:
+    that:
+      - production_megafoon_data.stat.isdir
+      - production_megafoon_data.stat.uid == production_megafoon_uid
+      - production_megafoon_data.stat.mode == '0700'
+    quiet: true
+
+- name: Verify the cleanup of old database copies is on
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, "{{ item }}", megafoon-copies.timer]
+  loop:
+    - is-enabled
+    - is-active
+  changed_when: false
+
+- name: Look for copies that are too old
+  ansible.builtin.find:
+    paths: "{{ production_megafoon_data_root }}/data"
+    patterns: ['app.db.before-*', 'app.db.replaced-*', 'app.db.partial*']
+    age: "{{ production_megafoon_copy_max_days }}d"
+  register: production_megafoon_old_copies
+  failed_when: production_megafoon_old_copies.matched > 0
+
+- name: Look for a deploy that was cut off
+  ansible.builtin.stat:
+    path: "{{ production_megafoon_root }}/compose.old.yml"
+  register: production_megafoon_unfinished
+  failed_when: production_megafoon_unfinished.stat.exists
+
+- name: Resolve the running Megafoon container IDs
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - --project-name
+      - megafoon
+      - --project-directory
+      - "{{ production_megafoon_root }}"
+      - --file
+      - "{{ production_megafoon_root }}/compose.yml"
+      - ps
+      - --quiet
+      - --status
+      - running
+      - "{{ item }}"
+  loop: [web, worker, render]
+  register: production_megafoon_container_ids
+  changed_when: false
+  failed_when: production_megafoon_container_ids.stdout | trim is not match('^[a-f0-9]{64}$')
+
+- name: Read the limits and rights of the Megafoon containers
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - container
+      - inspect
+      - --format
+      # Not the whole inspection: that also shows the environment, with the secret.
+      - >-
+        {% raw %}{"user":{{json .Config.User}},"ports":{{json .HostConfig.PortBindings}},"memory":{{json .HostConfig.Memory}},"swap":{{json .HostConfig.MemorySwap}},"readonly":{{json .HostConfig.ReadonlyRootfs}},"dropped":{{json .HostConfig.CapDrop}},"log":{{json .HostConfig.LogConfig.Type}}}{% endraw %}
+      - "{{ item.stdout | trim }}"
+  loop: "{{ production_megafoon_container_ids.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  register: production_megafoon_containers
+  changed_when: false
+
+- name: Verify limits, rights and logging of every container
+  ansible.builtin.assert:
+    that:
+      - container.user not in ['', 'root', '0', '0:0']
+      - (container.ports or {}) | length == 0
+      - container.memory == (production_megafoon_memory[item.item.item] | int) * 1048576
+      - container.swap == container.memory
+      - container.readonly
+      - container.dropped == ['ALL']
+      - container.log == 'journald'
+    fail_msg: "{{ item.item.item }} does not run with the limits and rights of the contract."
+    quiet: true
+  vars:
+    container: "{{ item.stdout | from_json }}"
+  loop: "{{ production_megafoon_containers.results }}"
+  loop_control:
+    label: "{{ item.item.item }}"
+
+- name: Verify Caddy reaches Megafoon, and web hears the worker
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - --project-directory
+      - /var/www/_platform/caddy
+      - --file
+      - /var/www/_platform/caddy/compose.yml
+      - exec
+      - -T
+      - caddy
+      - wget
+      - --quiet
+      - --output-document=-
+      - http://megafoon:3000/healthz
+  register: production_megafoon_health
+  retries: 12
+  delay: 5
+  until: >-
+    production_megafoon_health.rc == 0 and
+    production_megafoon_health.stdout is search('"ok":true') and
+    production_megafoon_health.stdout is search('"worker":"ok"')
+  changed_when: false
+
+- name: Verify old error reports disappear
+  ansible.builtin.import_role:
+    name: production_host_baseline
+    tasks_from: verify_logs
