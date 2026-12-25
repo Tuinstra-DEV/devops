@@ -258,6 +258,19 @@ BlueprintInstance.objects.filter(path__startswith="tuinstra/").update(last_appli
     out = compose("exec", "-T", "worker", "ak", "shell", "-c", verify, env=env, capture=True)
     check("VERIFY OK" in out, "the settings can be applied again, as happens on an update")
     result = shell(env, """
+from authentik.admin.models import SystemSettings
+print("RESULT", json.dumps(SystemSettings.objects.get().avatars))
+SystemSettings.objects.update(event_retention="days=366")
+""")
+    check(result == "initials", "no pictures from Gravatar")
+    out = compose("exec", "-T", "worker", "ak", "shell", "-c",
+                  verify.replace("sys.exit(1)", "sys.exit(0)"), env=env, capture=True)
+    check("VERIFY FAILED: events" in out, "verify.py refuses to keep events for more than a year")
+    shell(env, """
+from authentik.admin.models import SystemSettings
+SystemSettings.objects.update(event_retention="days=365")
+""")
+    result = shell(env, """
 from authentik.core.models import User, Group
 member = User.objects.create(username="member", name="Member", email="member@example.test")
 User.objects.create(username="outsider", name="Outsider", email="outsider@example.test")

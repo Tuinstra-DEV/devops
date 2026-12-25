@@ -16,6 +16,10 @@ beoordeelde domeinroutes.
   inventory verwijst alleen naar de bijbehorende `.pub`-bestanden.
 - Docker Engine en Compose gebruiken de exacte apt-versies uit de inventory,
   met live restore en begrensde lokale logs.
+- Op `prod01` wordt het systeemlogboek hoogstens 30 dagen bewaard
+  (`production_log_max_days`). Caddy schrijft daarin en laat in een
+  storingsmelding alles over de bezoeker weg (`production_caddy_log_visitors`).
+  De privacypagina van Megafoon belooft dit. Op andere hosts staat het uit.
 - Caddy gebruikt een vastgezette multi-architecture image-digest, een
   loopback-only admin-endpoint en root-owned configuratie onder
   `/var/www/_platform`. Nieuwe applicatieroutes komen in de aanvankelijk lege

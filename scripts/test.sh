@@ -68,6 +68,7 @@ node --test ./scripts/production-restricted-tracker-bridge.test.mjs
 ./scripts/production-host-rehearsal-test.sh
 ./scripts/production-umami-test.sh
 ./scripts/production-umami-test.sh
+./scripts/production-megafoon-test.sh
 
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests/test_gate_pr_security_source.py tests/test_gate_pr_security_profiles.py tests/test_gate_pr_security_evidence.py tests/test_gate_pr_security_local_integration.py
 ruby scripts/gate-pr-security-contract-test.rb

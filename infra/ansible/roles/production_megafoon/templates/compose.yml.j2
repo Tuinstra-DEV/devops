@@ -1,0 +1,95 @@
+---
+# compose.yaml in the Megafoon repository says why each setting is there. Keep the two equal.
+x-megafoon: &megafoon
+  image: {{ production_megafoon_image }}
+  init: true
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=16m
+  volumes:
+    - {{ production_megafoon_data_root }}/data:/data
+  # The journal deletes what is older than production_log_max_days; Docker's own log files only have a size.
+  logging: &journal
+    driver: journald
+    options:
+      tag: {% raw %}'{{.Name}}'{% endraw %}
+
+
+services:
+  web:
+    <<: *megafoon
+    restart: unless-stopped
+    env_file:
+      - {{ production_megafoon_secret_root }}/megafoon.env
+    mem_limit: {{ production_megafoon_memory.web }}m
+    memswap_limit: {{ production_megafoon_memory.web }}m
+    healthcheck:
+      # bash itself, because a second Node for every check would take a quarter of the memory.
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/3000 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\":true' <&3"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 1s
+      retries: 3
+    networks:
+      edge:
+        aliases:
+          - megafoon
+
+  worker:
+    <<: *megafoon
+    restart: unless-stopped
+    command: [node, server/worker/main.mjs]
+    environment:
+      RENDER_URL: http://render:4502
+    mem_limit: {{ production_megafoon_memory.worker }}m
+    memswap_limit: {{ production_megafoon_memory.worker }}m
+    # Killed earlier, it may be unclear whether a post went online.
+    stop_grace_period: 50s
+    networks:
+      - default
+      - drawing
+
+  render:
+    image: {{ production_megafoon_render_image }}
+    # It stops itself when an image hangs, so it always has to start again.
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    logging: *journal
+    mem_limit: {{ production_megafoon_memory.render }}m
+    memswap_limit: {{ production_megafoon_memory.render }}m
+    pids_limit: 256
+    healthcheck:
+      start_period: 20s
+      start_interval: 1s
+    stop_grace_period: 10s
+    networks:
+      - drawing
+
+  # Only for tuinstra-megafoon and for maintenance by hand: `run --rm cli <command>`.
+  cli:
+    <<: *megafoon
+    profiles: [cli]
+    entrypoint: [node, server/worker/cli.mjs]
+    network_mode: none
+    mem_limit: {{ production_megafoon_memory.web }}m
+    memswap_limit: {{ production_megafoon_memory.web }}m
+
+networks:
+  default: {}
+  # No way out: render gets text and gives back an image.
+  drawing:
+    internal: true
+  edge:
+    external: true
+    name: {{ production_megafoon_edge_network }}
