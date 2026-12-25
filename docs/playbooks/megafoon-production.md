@@ -55,10 +55,16 @@ networks:
    opent het adres. Zet daarna authentik neer, zie [authentik](authentik.md), en
    controleer met `./scripts/production-megafoon login-proxy-verify`.
 4. **De images.** Ze staan privé bij GitHub. Wil je een nieuwere versie, zie dan
-   [hieronder](#een-nieuwe-versie). Zet op de server (na stap 5) een Docker-login met
-   een GitHub-token van het soort "classic" dat alleen `read:packages` mag, in
-   `/etc/tuinstra/megafoon/docker-config/config.json`, van root en met rechten
-   `0600`.
+   [hieronder](#een-nieuwe-versie). Op Sanctuary staat al een
+   login bij GitHub die ze mag lezen. Zet daar (na stap 5) een kopie van neer die
+   alleen root kan lezen:
+
+   ```bash
+   sudo install -d -m 0700 /etc/tuinstra/megafoon/docker-config
+   sudo install -m 0600 -o root -g root ~/.docker/config.json /etc/tuinstra/megafoon/docker-config/config.json
+   ```
+
+   Verloopt het token of krijgt Sanctuary een nieuwe login, doe dit dan opnieuw.
 5. **Het gedeelde geheim.** Dit is `MEGAFOON_OIDC_CLIENT_SECRET` van authentik. Zet
    het in `/etc/tuinstra/megafoon/oidc-client-secret`, van root en met rechten
    `0600`. Toon het niet en zet het niet in een chat. Bestaat de map nog niet,
