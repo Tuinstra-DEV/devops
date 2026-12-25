@@ -5,12 +5,14 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 bash -n "$repo_root/scripts/production-megafoon"
 
-# Both ways to reach prod-01 have to keep what the privacy page promises.
+# Megafoon goes to Sanctuary. prod-01 must not get its log settings: they would
+# delete the old logs of every site there and restart Caddy.
 for inventory in inventory.yml local-prod01.yml; do
   file="$repo_root/infra/ansible/production/$inventory"
-  grep -q '^            - megafoon$' "$file"
-  grep -q '^          production_log_max_days: 30$' "$file"
-  grep -q '^          production_caddy_log_visitors: false$' "$file"
+  if grep -nE 'megafoon|production_log_max_days|production_caddy_log_visitors' "$file"; then
+    echo "$inventory holds settings of Megafoon, which does not run on prod-01" >&2
+    exit 1
+  fi
 done
 
 ansible_playbook="${ANSIBLE_PLAYBOOK:-}"
