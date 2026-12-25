@@ -5,7 +5,8 @@ Eén gedeelde login op `login.tuinstra.dev`. De bestanden staan in
 [het ADR](../adr/2026-12-authentik-internal-tools.md).
 
 Elke stap op een server vraagt vooraf akkoord van Marcel. Alle opdrachten
-hieronder draai je in de map `infra/authentik`.
+hieronder draai je in de map `infra/authentik`. Op Sanctuary is dat een kopie van
+die map in `/home/mtuinstra/authentik`; `sudo` is daar niet nodig.
 
 ## Hoe het in elkaar zit
 

@@ -48,7 +48,7 @@ networks:
    adres wijzen als `sanctuary.tuinstra.dev`.
 2. **Certificaten.** Maak in Nginx Proxy Manager, bij SSL Certificates, voor elk
    adres een certificaat van Let's Encrypt. Zet de twee nummers in
-   `infra/ansible/sanctuary/inventory.yml`, bijvoorbeeld `npm-60`, in een PR. In de
+   `infra/ansible/sanctuary/inventory.yml`, bijvoorbeeld `npm-59`, in een PR. In de
    schermen lijken ze daarna ongebruikt. Verwijder ze niet: dan werkt dat adres
    niet meer. De andere sites merken er niets van.
 3. **De login.** `./scripts/production-megafoon login-proxy` maakt het netwerk en
@@ -67,7 +67,14 @@ networks:
    Verloopt het token of krijgt Sanctuary een nieuwe login, doe dit dan opnieuw.
 5. **Het gedeelde geheim.** Dit is `MEGAFOON_OIDC_CLIENT_SECRET` van authentik. Zet
    het in `/etc/tuinstra/megafoon/oidc-client-secret`, van root en met rechten
-   `0600`. Toon het niet en zet het niet in een chat. Bestaat de map nog niet,
+   `0600`. Zo gaat het van het ene bestand naar het andere zonder dat het op het
+   scherm komt:
+
+   ```bash
+   sudo sh -c 'umask 077; sed -n "s/^MEGAFOON_OIDC_CLIENT_SECRET=//p" /home/mtuinstra/authentik/.env > /etc/tuinstra/megafoon/oidc-client-secret'
+   ```
+
+   Toon het niet en zet het niet in een chat. Bestaat de map nog niet,
    draai dan eerst `deploy`: die maakt haar en stopt daarna vanzelf.
 6. **Megafoon.**
 
