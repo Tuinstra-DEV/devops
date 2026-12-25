@@ -3,10 +3,10 @@ production_megafoon_expected_hostname: sanctuary
 production_megafoon_domain: megafoon.tuinstra.dev
 production_megafoon_oidc_issuer: https://login.tuinstra.dev/application/o/megafoon/
 
-# Empty until the images are published; the role refuses to run without them.
-# A new version is a new pair of digests here, in a reviewed pull request.
-production_megafoon_image: ""
-production_megafoon_render_image: ""
+# Private at GitHub, stored by the workflow "Publish images" in the repository megafoon. That one prints these two lines.
+# A new version is a new pair of digests here, in a reviewed pull request. This pair: commit c07c6cc of megafoon.
+production_megafoon_image: "ghcr.io/tuinstra-dev/megafoon/megafoon@sha256:c0506ef8396e21535485de8adcd6c96ea2bcd36943e6badae07117c552e6e6c1"
+production_megafoon_render_image: "ghcr.io/tuinstra-dev/megafoon/megafoon-render@sha256:783aec3911ce0d8e8bb848b623cc3b05f9f25b69fb5847c29bcaeae981300f3f"
 
 # The certificate in Nginx Proxy Manager, see the inventory.
 production_megafoon_certificate: "{{ sanctuary_certificates.megafoon | default('') }}"

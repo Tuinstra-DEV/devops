@@ -54,9 +54,9 @@ networks:
 3. **De login.** `./scripts/production-megafoon login-proxy` maakt het netwerk en
    opent het adres. Zet daarna authentik neer, zie [authentik](authentik.md), en
    controleer met `./scripts/production-megafoon login-proxy-verify`.
-4. **De images.** Zet beide met hun `sha256`-digest in
-   `infra/ansible/roles/production_megafoon/defaults/main.yml`, in een PR. Zijn ze
-   privé, zet dan (na stap 5) op de server een Docker-login die alleen images mag lezen, in
+4. **De images.** Ze staan privé bij GitHub. Wil je een nieuwere versie, zie dan
+   [hieronder](#een-nieuwe-versie). Zet op de server (na stap 5) een Docker-login met
+   een GitHub-token van het soort "classic" dat alleen `read:packages` mag, in
    `/etc/tuinstra/megafoon/docker-config/config.json`, van root en met rechten
    `0600`.
 5. **Het gedeelde geheim.** Dit is `MEGAFOON_OIDC_CLIENT_SECRET` van authentik. Zet
@@ -77,13 +77,20 @@ networks:
      --file /opt/tuinstra/megafoon/compose.yml run --rm cli project projectdata/<map>
    ```
 
-Zolang de digests of certificaten leeg zijn, weigert de rol. `deploy` mag je
+Zolang de certificaten leeg zijn, weigert de rol. `deploy` mag je
 herhalen; is er niets nieuw, dan verandert er niets.
 
 ## Een nieuwe versie
 
-Zet de twee nieuwe digests in de defaults van de rol, en draai `deploy`. Dan
-gebeurt dit:
+Sla de images op vanaf `main` van `megafoon`:
+
+```bash
+gh workflow run publish.yml --ref main --repo Tuinstra-DEV/megafoon
+```
+
+Zet de twee regels uit de samenvatting van die taak in
+`infra/ansible/roles/production_megafoon/defaults/main.yml`, in een PR, en draai
+daarna `deploy`. Dan gebeurt dit:
 
 1. De images worden opgehaald. Lukt dat niet, dan verandert er niets.
 2. Web en worker stoppen. De worker krijgt 50 seconden om af te maken waar hij
