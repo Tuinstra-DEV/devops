@@ -1,0 +1,169 @@
+---
+- name: Validate the Megafoon deployment contract
+  ansible.builtin.assert:
+    that:
+      - ansible_hostname == production_megafoon_expected_hostname
+      - production_megafoon_domain is match('^[a-z0-9][a-z0-9.-]+[a-z0-9]$')
+      - production_megafoon_oidc_issuer is match('^https://[a-z0-9.-]+/application/o/megafoon/$')
+      - production_megafoon_image is match('^\\S+@sha256:[a-f0-9]{64}$')
+      - production_megafoon_render_image is match('^\\S+@sha256:[a-f0-9]{64}$')
+      - production_megafoon_edge_network == (production_caddy_edge_network | default('tuinstra-edge'))
+      - (production_megafoon_memory.web | int) + (production_megafoon_memory.worker | int) + (production_megafoon_memory.render | int) <= (production_megafoon_memory_total | int)
+      - (production_log_max_days | default(0) | int) in range(1, 31)
+      - not (production_caddy_log_visitors | default(true) | bool)
+      - (production_megafoon_copy_max_days | int) in range(4, 31)
+      - production_caddy_enable_https | bool
+      - "'megafoon' in production_app_names"
+    fail_msg: >-
+      Refusing to install Megafoon outside its contract. Look first whether both
+      images are filled in with a sha256 digest, and whether production_log_max_days,
+      production_caddy_log_visitors and production_megafoon_copy_max_days still do
+      what the privacy page promises.
+
+- name: Inspect the secret that Megafoon shares with authentik
+  ansible.builtin.stat:
+    path: "{{ production_megafoon_secret_root }}/oidc-client-secret"
+  register: production_megafoon_oidc_secret
+
+- name: Require that secret to be there already
+  ansible.builtin.assert:
+    that:
+      - production_megafoon_oidc_secret.stat.exists
+      - production_megafoon_oidc_secret.stat.isreg | default(false)
+      - production_megafoon_oidc_secret.stat.pw_name | default('') == 'root'
+      - production_megafoon_oidc_secret.stat.mode | default('') == '0600'
+    fail_msg: >-
+      Put the client secret of Megafoon from authentik in
+      {{ production_megafoon_secret_root }}/oidc-client-secret, owned by root with
+      mode 0600. This role never makes it, because authentik has to know the same one.
+
+- name: Read the shared secret
+  ansible.builtin.slurp:
+    src: "{{ production_megafoon_secret_root }}/oidc-client-secret"
+  register: production_megafoon_oidc_secret_content
+  no_log: true
+
+- name: Keep the shared secret in memory for the protected template
+  ansible.builtin.set_fact:
+    production_megafoon_oidc_client_secret: "{{ production_megafoon_oidc_secret_content.content | b64decode | trim }}"
+  no_log: true
+
+- name: Require a secret that survives an env file unchanged
+  ansible.builtin.assert:
+    that: production_megafoon_oidc_client_secret is match('^[A-Za-z0-9._~-]{32,}$')
+    fail_msg: The client secret must be at least 32 letters, digits, dots, dashes, tildes or underscores.
+    quiet: true
+  no_log: true
+
+- name: Create the Megafoon data directory
+  ansible.builtin.file:
+    path: "{{ production_megafoon_data_root }}/data"
+    state: directory
+    owner: "{{ production_megafoon_uid }}"
+    group: "{{ production_megafoon_uid }}"
+    mode: '0700'
+
+- name: Install the protected Megafoon environment
+  ansible.builtin.template:
+    src: megafoon.env.j2
+    dest: "{{ production_megafoon_secret_root }}/megafoon.env"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+
+- name: Install the Megafoon deploy and rollback program
+  ansible.builtin.template:
+    src: tuinstra-megafoon.j2
+    dest: "{{ production_megafoon_program }}"
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Install the daily cleanup of old database copies
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - megafoon-copies.service
+    - megafoon-copies.timer
+
+- name: Enable the daily cleanup of old database copies
+  ansible.builtin.systemd_service:
+    name: megafoon-copies.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Put the wanted Megafoon version next to the running one
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ production_megafoon_root }}/compose.next.yml"
+    owner: root
+    group: root
+    mode: '0640'
+  changed_when: false
+
+- name: Deploy that version, or go back when it does not start
+  ansible.builtin.command:
+    argv: ["{{ production_megafoon_program }}", deploy]
+  register: production_megafoon_deploy
+  changed_when: production_megafoon_deploy.stdout is not search('result=unchanged')
+  when: not ansible_check_mode
+
+- name: Install the Megafoon Caddy route after the first healthy start
+  ansible.builtin.template:
+    src: megafoon.caddy.j2
+    dest: /var/www/_platform/caddy/sites/megafoon.caddy
+    owner: root
+    group: root
+    mode: '0644'
+  register: production_megafoon_caddy_route
+
+- name: Validate the complete Caddy configuration
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - --project-directory
+      - /var/www/_platform/caddy
+      - --file
+      - /var/www/_platform/caddy/compose.yml
+      - exec
+      - -T
+      - caddy
+      - caddy
+      - validate
+      - --config
+      - /etc/caddy/Caddyfile
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Reload Caddy when the Megafoon route changes
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - compose
+      - --project-directory
+      - /var/www/_platform/caddy
+      - --file
+      - /var/www/_platform/caddy/compose.yml
+      - exec
+      - -T
+      - caddy
+      - caddy
+      - reload
+      - --config
+      - /etc/caddy/Caddyfile
+  when:
+    - not ansible_check_mode
+    - production_megafoon_caddy_route.changed
+  changed_when: true
+
+- name: Verify the installed Megafoon service
+  ansible.builtin.import_tasks: verify.yml
+  when: not ansible_check_mode

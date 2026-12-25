@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily cleanup of old copies of the Megafoon database
+
+[Timer]
+OnCalendar=*-*-* 04:45:00 Europe/Amsterdam
+Persistent=true
+RandomizedDelaySec=15m
+Unit=megafoon-copies.service
+
+[Install]
+WantedBy=timers.target

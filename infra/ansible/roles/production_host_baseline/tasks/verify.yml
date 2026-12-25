@@ -35,6 +35,10 @@
       - (production_docker_daemon_config.content | b64decode | from_json)['log-opts']['max-size'] == production_docker_log_max_size
       - (production_docker_daemon_config.content | b64decode | from_json)['log-opts']['max-file'] == production_docker_log_max_files
 
+- name: Verify the log age limit
+  ansible.builtin.import_tasks: verify_logs.yml
+  when: production_log_max_days | int > 0
+
 - name: Verify Docker service is active
   ansible.builtin.command:
     argv: [systemctl, is-active, docker.service]

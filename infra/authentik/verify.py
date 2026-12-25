@@ -9,13 +9,19 @@ can deadlock in PostgreSQL. It retries only once an hour, so retry here.
 """
 import sys
 import time
+from datetime import timedelta
 from pathlib import Path
 
+from django.utils.timezone import now
+
+from authentik.admin.models import SystemSettings
 from authentik.blueprints.models import BlueprintInstance
 from authentik.blueprints.v1.tasks import apply_blueprint, blueprints_find
 from authentik.brands.models import Brand
 from authentik.core.models import Application
+from authentik.events.models import Event
 from authentik.flows.models import Flow
+from authentik.lib.utils.time import timedelta_from_string
 from authentik.outposts.models import OutpostServiceConnection
 from authentik.policies.models import PolicyBinding
 from authentik.providers.oauth2.models import OAuth2Provider
@@ -90,6 +96,15 @@ for provider in OAuth2Provider.objects.all():
         problems.append(f"provider has no signing key: {provider.name}")
 if OutpostServiceConnection.objects.exists():
     problems.append("authentik is connected to a Docker or Kubernetes host")
+
+# These settings cannot be in a blueprint. Gravatar would tell an outside company who logs in.
+SystemSettings.objects.exclude(avatars="initials").update(avatars="initials")
+# The privacy page of Megafoon promises a year at most.
+year = timedelta(days=365)
+if timedelta_from_string(SystemSettings.objects.get().event_retention) > year:
+    problems.append("events, with the address of the visitor, are kept for more than 365 days")
+if Event.objects.filter(expiring=False).exists() or Event.objects.filter(expires__gt=now() + year).exists():
+    problems.append("some events stay for more than 365 days, although the setting is right")
 
 for problem in problems:
     print(f"VERIFY FAILED: {problem}")

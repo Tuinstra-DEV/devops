@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Puts a new version of Megafoon in place, goes back to the previous one, and throws old copies away.
+#
+# The files next to each other in $root:
+#   compose.next.yml      put there by Ansible, waiting for `deploy`
+#   compose.yml           what runs now
+#   compose.old.yml       only during a deploy: the last version that worked
+#   compose.previous.yml  what `rollback` goes back to
+#   old.copy, previous.copy
+#                         where the copy of the database is that belongs to that version,
+#                         if the version after it changed the database
+set -euo pipefail
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+
+readonly root={{ production_megafoon_root | quote }}
+readonly secret_root={{ production_megafoon_secret_root | quote }}
+readonly host_lock={{ ('/run/lock/tuinstra/operations.host.' + ansible_hostname + '.lock') | quote }}
+readonly maintenance_marker=/var/lib/tuinstra-production-restore/maintenance/megafoon
+readonly data_root={{ (production_megafoon_data_root + '/data') | quote }}
+readonly copy_max_days={{ production_megafoon_copy_max_days | int }}
+readonly docker=/usr/bin/docker
+readonly settle_seconds=10
+
+readonly next="$root/compose.next.yml"
+readonly current="$root/compose.yml"
+readonly old="$root/compose.old.yml"
+readonly previous="$root/compose.previous.yml"
+readonly old_copy="$root/old.copy"
+readonly previous_copy="$root/previous.copy"
+readonly services=(web worker render)
+
+say() { printf 'megafoon: %s\n' "$*"; }
+fail() { printf 'megafoon: %s\n' "$2" >&2; exit "$1"; }
+usage() { echo 'usage: tuinstra-megafoon deploy | rollback [--restore-copy] | clean' >&2; exit 64; }
+
+compose() {
+  local file="$1"
+  shift
+  "$docker" compose --project-name megafoon --project-directory "$root" --file "$file" "$@"
+}
+cli() { compose "$1" run --rm -T cli "${@:2}" </dev/null; }
+
+take_lock() {
+  # The same lock and the same rules as tuinstra-compose-deploy.
+  if [[ -L "$host_lock" || ! -f "$host_lock" || ! -O "$host_lock" ]]; then
+    fail 77 'authoritative host operation lock is unsafe'
+  fi
+  exec 9<>"$host_lock"
+  flock --exclusive --nonblock 9 || fail 75 'host has another active operation'
+  if [[ -L "$maintenance_marker" || -e "$maintenance_marker" ]]; then
+    fail 75 'application is in a production restore maintenance window'
+  fi
+}
+
+check_file() {
+  local images image
+  compose "$1" config --quiet || fail 65 "$1 is not valid"
+  images="$(compose "$1" --profile cli config --images)" || fail 65 "$1 is not valid"
+  [[ -n "$images" ]] || fail 65 "$1 has no images"
+  while IFS= read -r image; do
+    [[ "$image" =~ @sha256:[a-f0-9]{64}$ ]] || fail 65 'every image must be pinned by sha256 digest'
+  done <<<"$images"
+}
+
+restarts() {
+  local service id
+  for service in "${services[@]}"; do
+    id="$(compose "$current" ps --quiet "$service")" && [[ -n "$id" ]] || return 1
+    "$docker" inspect --format {% raw %}'{{.State.Running}} {{.RestartCount}}'{% endraw %} "$id" || return 1
+  done
+}
+
+# Healthy once is not enough: the worker has no health check, and falls over a moment after it starts.
+start() {
+  local before after
+  compose "$current" up --detach --remove-orphans --wait --wait-timeout 180 || return 1
+  before="$(restarts)" || return 1
+  sleep "$settle_seconds"
+  after="$(restarts)" || return 1
+  [[ "$before" == "$after" && "$after" != *false* ]]
+}
+
+# Megafoon makes a checked copy itself before it changes the database, and says where it is.
+migrate() {
+  local answer copy
+  answer="$(cli "$current" migrate)" || return 1
+  printf '%s\n' "$answer"
+  copy="$(sed -n 's/^copy from before: //p' <<<"$answer")"
+  [[ -z "$copy" ]] || printf '%s\n' "$copy" >"$old_copy"
+}
+
+# With nothing to add, `migrate` changes nothing and may run next to web and worker. It fails on a database that is too new.
+can_read_database() { cli "$1" migrate; }
+
+# compose.old.yml becomes the version that `rollback` goes back to, together with its copy.
+keep_old_as_previous() {
+  [[ -f "$old" ]] || return 0
+  mv "$old" "$previous"
+  if [[ -f "$old_copy" ]]; then mv "$old_copy" "$previous_copy"; else rm -f "$previous_copy"; fi
+}
+
+deploy() {
+  [[ -f "$next" ]] || fail 66 'there is no compose.next.yml; install it with Ansible'
+  check_file "$next"
+  local changed=false
+  if [[ ! -f "$current" ]] || ! cmp --silent "$next" "$current"; then changed=true; fi
+
+  # Everything that takes long comes before the stop.
+  compose "$next" --profile cli pull --quiet --policy missing || fail 69 'the images could not be fetched; nothing was changed'
+
+  if [[ "$changed" == true && -f "$current" ]]; then
+    compose "$current" stop web worker || fail 70 'web and worker did not stop; nothing was changed'
+    # After a deploy that was cut off, compose.old.yml and its copy are already there and must stay.
+    if [[ ! -f "$old" ]]; then
+      rm -f "$old_copy"
+      cp --preserve "$current" "$old.partial"
+      mv "$old.partial" "$old"
+    fi
+  fi
+  mv "$next" "$current"
+
+  if migrate && start; then
+    keep_old_as_previous
+    if [[ "$changed" == true ]]; then say 'result=deployed'; else say 'result=unchanged'; fi
+    return
+  fi
+
+  compose "$current" logs --no-color --tail 40 >&2 || true
+  if [[ ! -f "$old" ]]; then
+    if [[ "$changed" == false ]]; then fail 70 'result=failed. The version of now does not start well'; fi
+    # A first version that never worked may not count as an earlier version later on.
+    compose "$current" down --remove-orphans || true
+    rm -f "$current"
+    fail 70 'result=failed. There is no earlier version, so nothing runs'
+  fi
+  compose "$current" stop web worker || true
+  if ! can_read_database "$old"; then
+    keep_old_as_previous
+    fail 70 'result=down. The earlier version cannot read the changed database. Go back with: tuinstra-megafoon rollback --restore-copy'
+  fi
+  mv "$old" "$current"
+  rm -f "$old_copy"
+  start || fail 70 'result=down. The earlier version is back in place but does not start either'
+  fail 70 'result=reverted. The new version did not start; the earlier version runs again'
+}
+
+rollback() {
+  local restore="$1" copy=''
+  [[ ! -f "$old" ]] || fail 70 'the last deploy was cut off. Run deploy again first'
+  [[ -f "$previous" ]] || fail 66 'there is no previous version'
+  check_file "$previous"
+  compose "$previous" --profile cli pull --quiet --policy missing || fail 69 'the images could not be fetched; nothing was changed'
+  if [[ "$restore" == true ]]; then
+    [[ -f "$previous_copy" ]] || fail 66 'there is no copy to put back: the last version did not change the database, or the copy was too old to keep'
+    copy="$(<"$previous_copy")"
+  elif ! can_read_database "$previous"; then
+    fail 65 'nothing was changed. If the message above says the database is too new, only the copy from before helps: rollback --restore-copy'
+  fi
+
+  compose "$current" stop web worker || fail 70 'web and worker did not stop'
+  if [[ "$restore" == true ]] && ! cli "$previous" restore "$copy"; then
+    start || fail 70 'result=down. The copy could not be put back, and the version of now does not start either'
+    fail 70 'result=failed. The copy could not be put back; the version of now runs again'
+  fi
+  mv "$previous" "$current"
+  rm -f "$previous_copy"
+  start || fail 70 'result=down. The previous version is back in place but does not start'
+  say 'result=rolled-back'
+  say 'put the digests of this version back in the devops repository too, or the next deploy undoes this'
+}
+
+# Copies from before a migration, and databases that a restore put aside. Both hold what the live database holds.
+# Two days of room: one because this runs once a day, one for a day on which the host was busy.
+clean() {
+  find "$data_root" -maxdepth 1 -type f \
+    \( -name 'app.db.before-*' -o -name 'app.db.replaced-*' -o -name 'app.db.partial*' \) \
+    -mtime "+$((copy_max_days - 3))" -print -delete
+  if [[ -f "$previous_copy" && ! -f "$data_root/$(basename "$(<"$previous_copy")")" ]]; then rm -f "$previous_copy"; fi
+}
+
+[[ $# -ge 1 && $# -le 2 ]] || usage
+if [[ -f "$secret_root/docker-config/config.json" ]]; then export DOCKER_CONFIG="$secret_root/docker-config"; fi
+case "$*" in
+  deploy) take_lock; deploy ;;
+  rollback) take_lock; rollback false ;;
+  'rollback --restore-copy') take_lock; rollback true ;;
+  clean) take_lock; clean ;;
+  *) usage ;;
+esac

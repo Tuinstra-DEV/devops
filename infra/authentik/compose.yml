@@ -31,6 +31,9 @@ x-authentik: &authentik
     AUTHENTIK_OUTPOSTS__DISCOVER: "false"
     AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
     AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+    # At "info" it writes every request with the visitor's address. The events in
+    # its database are the record of who logged in, and those have an end date.
+    AUTHENTIK_LOG_LEVEL: warning
   volumes:
     - data:/data
     - ./blueprints:/blueprints/tuinstra:ro
