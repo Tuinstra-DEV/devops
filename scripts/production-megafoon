@@ -2,21 +2,24 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-inventory="$repo_root/infra/ansible/production/inventory.yml"
-limit="prod01"
+inventory="$repo_root/infra/ansible/sanctuary/inventory.yml"
+limit="sanctuary"
 extra_vars_file=""
 
 usage() {
   cat <<'EOF'
-Usage: production-megafoon [options] deploy|verify
+Usage: production-megafoon [options] deploy|verify|login-proxy|login-proxy-verify
+
+login-proxy puts login.tuinstra.dev behind the proxy; authentik itself is not touched.
 
 Options:
   --inventory PATH   Use another inventory.
-  --limit HOST       Limit execution (default: prod01).
+  --limit HOST       Limit execution (default: sanctuary).
   --extra-vars PATH  Load a protected YAML vars file.
 
 The command always connects as the verified mtuinstra administrator. It uses
 an existing ansible-playbook and never installs dependencies or prints secrets.
+It asks for the sudo password of Sanctuary.
 EOF
 }
 
@@ -38,7 +41,7 @@ while [[ $# -gt 0 ]]; do
       extra_vars_file="$2"
       shift 2
       ;;
-    deploy|verify)
+    deploy|verify|login-proxy|login-proxy-verify)
       [[ -z "$command_name" ]] || { usage >&2; exit 64; }
       command_name="$1"
       shift
@@ -73,15 +76,18 @@ if [[ -z "$ansible_playbook" ]]; then
 fi
 [[ -x "$ansible_playbook" ]] || { echo "not executable: $ansible_playbook" >&2; exit 69; }
 
-playbook="$repo_root/infra/ansible/production-megafoon.yml"
-if [[ "$command_name" == verify ]]; then
-  playbook="$repo_root/infra/ansible/production-megafoon-verify.yml"
-fi
+case "$command_name" in
+  deploy) playbook=production-megafoon.yml ;;
+  verify) playbook=production-megafoon-verify.yml ;;
+  *) playbook="production-$command_name.yml" ;;
+esac
+playbook="$repo_root/infra/ansible/$playbook"
 
 args=(
   --inventory "$inventory"
   --limit "$limit"
   --extra-vars ansible_user=mtuinstra
+  --ask-become-pass
 )
 if [[ -n "$extra_vars_file" ]]; then
   args+=(--extra-vars "@$extra_vars_file")

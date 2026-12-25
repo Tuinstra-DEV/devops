@@ -1,0 +1,10 @@
+---
+proxy_site_name: authentik
+proxy_site_domain: login.tuinstra.dev
+proxy_site_upstream: authentik:9000
+proxy_site_certificate: "{{ sanctuary_certificates.login }}"
+proxy_site_check_path: /-/health/live/
+# authentik records who tries to log in, with the address. The privacy page of Megafoon says so.
+proxy_site_tell_address: true
+proxy_site_websockets: true
+proxy_site_max_body: 10m

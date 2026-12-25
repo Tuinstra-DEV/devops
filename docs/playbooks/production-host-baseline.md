@@ -16,10 +16,6 @@ beoordeelde domeinroutes.
   inventory verwijst alleen naar de bijbehorende `.pub`-bestanden.
 - Docker Engine en Compose gebruiken de exacte apt-versies uit de inventory,
   met live restore en begrensde lokale logs.
-- De leeftijd van logs is te begrenzen met `production_log_max_days`, en Caddy
-  kan bezoekers uit storingsmeldingen weglaten met `production_caddy_log_visitors`.
-  Beide staan op elke host uit, ook op `prod01`. Aanzetten wist oude logs
-  definitief en start Caddy opnieuw, dus dat vraagt eerst akkoord van Marcel.
 - Caddy gebruikt een vastgezette multi-architecture image-digest, een
   loopback-only admin-endpoint en root-owned configuratie onder
   `/var/www/_platform`. Nieuwe applicatieroutes komen in de aanvankelijk lege

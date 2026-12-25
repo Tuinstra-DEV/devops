@@ -102,7 +102,7 @@
       - container.swap == container.memory
       - container.readonly
       - container.dropped == ['ALL']
-      - container.log == 'journald'
+      - container.log == 'local'
     fail_msg: "{{ item.item.item }} does not run with the limits and rights of the contract."
     quiet: true
   vars:
@@ -111,21 +111,17 @@
   loop_control:
     label: "{{ item.item.item }}"
 
-- name: Verify Caddy reaches Megafoon, and web hears the worker
+- name: Verify the proxy reaches Megafoon, and web hears the worker
   ansible.builtin.command:
     argv:
       - /usr/bin/docker
-      - compose
-      - --project-directory
-      - /var/www/_platform/caddy
-      - --file
-      - /var/www/_platform/caddy/compose.yml
       - exec
-      - -T
-      - caddy
-      - wget
-      - --quiet
-      - --output-document=-
+      - nginx-proxy-manager
+      - curl
+      - --silent
+      - --fail
+      - --max-time
+      - "10"
       - http://megafoon:3000/healthz
   register: production_megafoon_health
   retries: 12
@@ -136,7 +132,24 @@
     production_megafoon_health.stdout is search('"worker":"ok"')
   changed_when: false
 
-- name: Verify old error reports disappear
-  ansible.builtin.import_role:
-    name: production_host_baseline
-    tasks_from: verify_logs
+- name: Verify Megafoon reaches the login
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - exec
+      - "{{ production_megafoon_container_ids.results[0].stdout | trim }}"
+      - node
+      - --eval
+      - "fetch(process.env.OIDC_ISSUER + '.well-known/openid-configuration', { signal: AbortSignal.timeout(10000) }).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+  changed_when: false
+
+- name: Verify the address, its certificate and that it logs no visitors
+  ansible.builtin.include_role:
+    name: sanctuary_proxy_site
+    tasks_from: verify
+  vars:
+    proxy_site_name: megafoon
+    proxy_site_domain: "{{ production_megafoon_domain }}"
+    proxy_site_upstream: megafoon:3000
+    proxy_site_certificate: "{{ production_megafoon_certificate }}"
+    proxy_site_check_path: /healthz

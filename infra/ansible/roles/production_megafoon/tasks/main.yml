@@ -7,18 +7,29 @@
       - production_megafoon_oidc_issuer is match('^https://[a-z0-9.-]+/application/o/megafoon/$')
       - production_megafoon_image is match('^\\S+@sha256:[a-f0-9]{64}$')
       - production_megafoon_render_image is match('^\\S+@sha256:[a-f0-9]{64}$')
-      - production_megafoon_edge_network == (production_caddy_edge_network | default('tuinstra-edge'))
       - (production_megafoon_memory.web | int) + (production_megafoon_memory.worker | int) + (production_megafoon_memory.render | int) <= (production_megafoon_memory_total | int)
-      - (production_log_max_days | default(0) | int) in range(1, 31)
-      - not (production_caddy_log_visitors | default(true) | bool)
       - (production_megafoon_copy_max_days | int) in range(4, 31)
-      - production_caddy_enable_https | bool
-      - "'megafoon' in production_app_names"
+      - production_megafoon_certificate is match('^npm-[0-9]+$')
     fail_msg: >-
       Refusing to install Megafoon outside its contract. Look first whether both
-      images are filled in with a sha256 digest, and whether production_log_max_days,
-      production_caddy_log_visitors and production_megafoon_copy_max_days still do
-      what the privacy page promises.
+      images are filled in with a sha256 digest, whether the inventory has the
+      number of the certificate, and whether production_megafoon_copy_max_days
+      still does what the privacy page promises.
+
+- name: Create the Megafoon directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ production_megafoon_root | dirname }}", mode: '0755' }
+    - { path: "{{ production_megafoon_root }}", mode: '0700' }
+    - { path: "{{ production_megafoon_secret_root | dirname }}", mode: '0755' }
+    - { path: "{{ production_megafoon_secret_root }}", mode: '0700' }
+    - { path: "{{ production_megafoon_data_root | dirname }}", mode: '0755' }
+    - { path: "{{ production_megafoon_data_root }}", mode: '0755' }
 
 - name: Inspect the secret that Megafoon shares with authentik
   ansible.builtin.stat:
@@ -80,6 +91,16 @@
     group: root
     mode: '0700'
 
+- name: Create the lock that keeps a deploy and the cleanup apart
+  ansible.builtin.file:
+    path: "{{ production_megafoon_root }}/lock"
+    state: touch
+    owner: root
+    group: root
+    mode: '0600'
+    access_time: preserve
+    modification_time: preserve
+
 - name: Install the daily cleanup of old database copies
   ansible.builtin.template:
     src: "{{ item }}.j2"
@@ -99,6 +120,16 @@
     daemon_reload: true
   when: not ansible_check_mode
 
+# Before the containers: this also makes the network that web is in. Until web runs, visitors get an error page.
+- name: Open the address in the proxy
+  ansible.builtin.include_role:
+    name: sanctuary_proxy_site
+  vars:
+    proxy_site_name: megafoon
+    proxy_site_domain: "{{ production_megafoon_domain }}"
+    proxy_site_upstream: megafoon:3000
+    proxy_site_certificate: "{{ production_megafoon_certificate }}"
+
 - name: Put the wanted Megafoon version next to the running one
   ansible.builtin.template:
     src: compose.yml.j2
@@ -114,55 +145,6 @@
   register: production_megafoon_deploy
   changed_when: production_megafoon_deploy.stdout is not search('result=unchanged')
   when: not ansible_check_mode
-
-- name: Install the Megafoon Caddy route after the first healthy start
-  ansible.builtin.template:
-    src: megafoon.caddy.j2
-    dest: /var/www/_platform/caddy/sites/megafoon.caddy
-    owner: root
-    group: root
-    mode: '0644'
-  register: production_megafoon_caddy_route
-
-- name: Validate the complete Caddy configuration
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/docker
-      - compose
-      - --project-directory
-      - /var/www/_platform/caddy
-      - --file
-      - /var/www/_platform/caddy/compose.yml
-      - exec
-      - -T
-      - caddy
-      - caddy
-      - validate
-      - --config
-      - /etc/caddy/Caddyfile
-  changed_when: false
-  when: not ansible_check_mode
-
-- name: Reload Caddy when the Megafoon route changes
-  ansible.builtin.command:
-    argv:
-      - /usr/bin/docker
-      - compose
-      - --project-directory
-      - /var/www/_platform/caddy
-      - --file
-      - /var/www/_platform/caddy/compose.yml
-      - exec
-      - -T
-      - caddy
-      - caddy
-      - reload
-      - --config
-      - /etc/caddy/Caddyfile
-  when:
-    - not ansible_check_mode
-    - production_megafoon_caddy_route.changed
-  changed_when: true
 
 - name: Verify the installed Megafoon service
   ansible.builtin.import_tasks: verify.yml

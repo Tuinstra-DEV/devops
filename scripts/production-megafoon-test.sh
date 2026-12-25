@@ -5,15 +5,11 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 bash -n "$repo_root/scripts/production-megafoon"
 
-# Megafoon goes to Sanctuary. prod-01 must not get its log settings: they would
-# delete the old logs of every site there and restart Caddy.
-for inventory in inventory.yml local-prod01.yml; do
-  file="$repo_root/infra/ansible/production/$inventory"
-  if grep -nE 'megafoon|production_log_max_days|production_caddy_log_visitors' "$file"; then
-    echo "$inventory holds settings of Megafoon, which does not run on prod-01" >&2
-    exit 1
-  fi
-done
+# Megafoon runs on Sanctuary. prod-01 stays as it is.
+if grep -n megafoon "$repo_root"/infra/ansible/production/*.yml; then
+  echo "an inventory of the production hosts holds settings of Megafoon" >&2
+  exit 1
+fi
 
 ansible_playbook="${ANSIBLE_PLAYBOOK:-}"
 if [[ -z "$ansible_playbook" ]]; then
@@ -33,9 +29,9 @@ export ANSIBLE_REMOTE_TEMP="${ANSIBLE_REMOTE_TEMP:-${TMPDIR:-/tmp}/tuinstra-ansi
 /bin/mkdir -p "$ANSIBLE_HOME" "$ANSIBLE_REMOTE_TEMP"
 /bin/chmod 0700 "$ANSIBLE_HOME" "$ANSIBLE_REMOTE_TEMP"
 
-for playbook in production-megafoon.yml production-megafoon-verify.yml; do
+for playbook in production-{megafoon,megafoon-verify,login-proxy,login-proxy-verify}.yml; do
   "$ansible_playbook" \
-    --inventory "$repo_root/infra/ansible/production/inventory.yml" \
+    --inventory "$repo_root/infra/ansible/sanctuary/inventory.yml" \
     --syntax-check "$repo_root/infra/ansible/$playbook"
 done
 "$ansible_playbook" "$repo_root/infra/ansible/production-megafoon-template-test.yml"

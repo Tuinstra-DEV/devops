@@ -1,5 +1,0 @@
-# Managed by Ansible. Nothing in the system journal gets older than {{ production_log_max_days }} days.
-[Journal]
-# journald only throws away whole files, so it starts a new one every day and gets one day less.
-MaxFileSec=1day
-MaxRetentionSec={{ [(production_log_max_days | int) - 1, 1] | max }}day

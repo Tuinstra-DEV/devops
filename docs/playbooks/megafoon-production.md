@@ -1,64 +1,82 @@
-# Megafoon op tuinstra-prod-01
+# Megafoon op Sanctuary
 
-> **Niet gebruiken.** Megafoon komt op Sanctuary (besluit Marcel, 25 december
-> 2026). De rol hieronder is nog voor `prod01` gemaakt en weigert daar nu te
-> draaien. Hij wordt omgebouwd; daarna wordt dit draaiboek herschreven.
-
-Elke stap op een server vraagt vooraf akkoord van Marcel. Dit draaiboek volgt
-dat van [Umami](umami-production.md).
+Elke stap op een server vraagt vooraf akkoord van Marcel. De opdrachten vragen om
+het sudo-wachtwoord van Sanctuary, dus Marcel start ze zelf.
 
 ## Wat er staat
 
 | Onderdeel | Bereikbaar voor | Grens geheugen |
 |---|---|---|
-| `web`: voorpagina en app | alleen Caddy | 192 MiB |
+| `web`: voorpagina en app | alleen de proxy | 192 MiB |
 | `worker`: plaatst posts | niemand | 128 MiB |
 | `render`: tekent beelden, zonder internet | alleen de worker | 550 MiB |
 
 - Adres: `megafoon.tuinstra.dev`. Geen enkele container heeft een hostpoort.
-- Bestanden: `/var/www/megafoon`. Geheimen: `/etc/tuinstra/megafoon`, alleen
+- Bestanden: `/opt/tuinstra/megafoon`. Geheimen: `/etc/tuinstra/megafoon`, alleen
   leesbaar voor root. Database en beelden: `/var/lib/tuinstra/megafoon/data`.
 - `/usr/local/sbin/tuinstra-megafoon` zet een versie neer en draait terug.
+- De rol verandert niets aan Docker, het systeemlogboek of de andere sites.
 
-## Wat er vooraf moet zijn
+### De proxy
 
-1. **Beide images zijn gepubliceerd.** Zet ze met hun `sha256`-digest in
-   `infra/ansible/roles/production_megafoon/defaults/main.yml`, in een PR.
-   Zolang die leeg zijn, weigert de rol.
-2. **Zijn de images privé?** Zet dan op de server een Docker-login die alleen
-   images mag lezen, in `/etc/tuinstra/megafoon/docker-config/config.json`, van
-   root en met rechten `0600`.
-3. **De login draait** op `login.tuinstra.dev`, zie [authentik](authentik.md).
-4. **Het gedeelde geheim staat klaar.** Dit is `MEGAFOON_OIDC_CLIENT_SECRET` van
-   authentik. Zet het in `/etc/tuinstra/megafoon/oidc-client-secret`, van root en
-   met rechten `0600`. Toon het niet en zet het niet in een chat. Bestaat de map
-   nog niet, draai dan eerst `deploy`: die maakt haar en stopt daarna vanzelf.
-5. **DNS** van `megafoon.tuinstra.dev` wijst naar deze server.
+Op Sanctuary draait Nginx Proxy Manager. Megafoon en de login hebben daar een
+eigen bestand, in `data/nginx/custom/tuinstra/`. **Maak voor deze twee adressen
+geen "Proxy Host" in de schermen:** die wint van ons bestand en schrijft van elke
+bezoeker het IP-adres op. `verify` en `deploy` keuren dat af.
 
-## Installeren en controleren
+De proxy zit met elk van de twee in een eigen netwerk: `megafoon-edge` en
+`authentik-edge`. De rol regelt dat. Wordt de container van de proxy ooit opnieuw
+gemaakt, dan is hij die netwerken kwijt en geven beide adressen een foutpagina.
+Draai dan `login-proxy` en `deploy` opnieuw. Zo voorkom je het: zet de netwerken in het
+Compose-bestand van de proxy, nadat ze zijn gemaakt.
 
-```bash
-./scripts/production-megafoon deploy
-./scripts/production-megafoon verify
+```yaml
+services:
+  npm:
+    networks:
+      default: {}
+      megafoon-edge: { gw_priority: -1 }
+      authentik-edge: { gw_priority: -1 }
+networks:
+  megafoon-edge: { external: true }
+  authentik-edge: { external: true }
 ```
 
-`deploy` mag je herhalen; is er niets nieuw, dan verandert er niets. Het adres
-gaat pas open als Megafoon gezond draait.
+## Voor het eerst neerzetten
 
-De eerste keer lees je daarna op de server het project in:
+1. **DNS.** Laat `login.tuinstra.dev` en `megafoon.tuinstra.dev` naar hetzelfde
+   adres wijzen als `sanctuary.tuinstra.dev`.
+2. **Certificaten.** Maak in Nginx Proxy Manager, bij SSL Certificates, voor elk
+   adres een certificaat van Let's Encrypt. Zet de twee nummers in
+   `infra/ansible/sanctuary/inventory.yml`, bijvoorbeeld `npm-60`, in een PR.
+3. **De login.** `./scripts/production-megafoon login-proxy` maakt het netwerk en
+   opent het adres. Zet daarna authentik neer, zie [authentik](authentik.md), en
+   controleer met `./scripts/production-megafoon login-proxy-verify`.
+4. **De images.** Zet beide met hun `sha256`-digest in
+   `infra/ansible/roles/production_megafoon/defaults/main.yml`, in een PR. Zijn ze
+   privé, zet dan op de server een Docker-login die alleen images mag lezen, in
+   `/etc/tuinstra/megafoon/docker-config/config.json`, van root en met rechten
+   `0600`.
+5. **Het gedeelde geheim.** Dit is `MEGAFOON_OIDC_CLIENT_SECRET` van authentik. Zet
+   het in `/etc/tuinstra/megafoon/oidc-client-secret`, van root en met rechten
+   `0600`. Toon het niet en zet het niet in een chat. Bestaat de map nog niet,
+   draai dan eerst `deploy`: die maakt haar en stopt daarna vanzelf.
+6. **Megafoon.**
 
-```bash
-sudo docker compose --project-name megafoon --project-directory /var/www/megafoon \
-  --file /var/www/megafoon/compose.yml run --rm cli project projectdata/<map>
-```
+   ```bash
+   ./scripts/production-megafoon deploy
+   ./scripts/production-megafoon verify
+   ```
 
-**De eerste keer verandert er ook iets voor de rest van deze server.** Dit
-gebeurt bij de eerstvolgende uitrol, ook als dat die van Umami is:
+7. **Het project inlezen**, één keer, op de server:
 
-- Caddy start één keer opnieuw. Alle sites zijn dan een paar seconden weg, en de
-  oude logs van Caddy verdwijnen.
-- Het systeemlogboek gooit alles weg wat ouder is dan 29 dagen. Dat is
-  definitief. Wil je iets bewaren, kopieer het dan vooraf.
+   ```bash
+   sudo docker compose --project-name megafoon --project-directory /opt/tuinstra/megafoon \
+     --file /opt/tuinstra/megafoon/compose.yml run --rm cli project projectdata/<map>
+   ```
+
+Zolang de digests of certificaten leeg zijn, weigert de rol. `deploy` mag je
+herhalen; is er niets nieuw, dan verandert er niets.
 
 ## Een nieuwe versie
 
@@ -99,25 +117,35 @@ aan. De vervangen database blijft nog hoogstens 30 dagen bewaard als
 Je kunt één versie terug. Zet daarna ook de digests in deze repository terug,
 anders zet de volgende `deploy` de nieuwe versie weer neer.
 
-## Wat we hoe lang bewaren
+## Wat de privacypagina belooft
 
-De privacypagina belooft dit. Verander je hier iets, verander dan ook die tekst.
+Verander je hier iets, verander dan ook die tekst.
 
-| Wat | Hoelang | Waar geregeld |
+| Belofte | Waar geregeld | Wie het controleert |
 |---|---|---|
-| Storingsmeldingen, zonder gegevens over de bezoeker | hoogstens 30 dagen | `production_log_max_days`, `production_caddy_log_visitors` |
-| Kopie van de database rond een update | hoogstens 30 dagen | `megafoon-copies.timer`, elke nacht |
+| Geen bezoekerslogboek, en geen IP-adres in een storingsmelding | De proxy schrijft voor beide adressen niets op, ook geen fouten. Megafoon krijgt het adres van een bezoeker niet te zien | `verify`, `login-proxy-verify` |
+| Een kopie van de database is na hoogstens 30 dagen weg | `megafoon-copies.timer`, elke nacht | `verify` |
+| Inlogpogingen zijn na een jaar weg | instelling van authentik | `verify.py` van authentik |
 
-`verify` keurt af als een van beide niet meer klopt.
+De prijs: geeft de proxy een foutpagina, dan staat de reden niet in zijn logs.
+Kijk dan bij Megafoon zelf, of vraag het de proxy:
+
+```bash
+docker exec nginx-proxy-manager curl -sS http://megafoon:3000/healthz
+```
+
+Mislukt een verbinding voordat duidelijk is voor welk adres die was, dan kan nginx
+dat nog melden in het algemene logboek van de proxy. Daar staat niet bij dat het om
+Megafoon ging.
 
 ## Bij een storing
 
 ```bash
-sudo tuinstra-compose-deploy status megafoon
-sudo journalctl CONTAINER_NAME=megafoon-web-1 --since -1h
+sudo docker compose --project-name megafoon --project-directory /opt/tuinstra/megafoon ps
+sudo docker logs --since 1h megafoon-web-1
 ```
 
 ## Back-up
 
-Er is bewust nog geen nachtelijke back-up. De kopie bij een update is er om
-terug te draaien en staat op dezelfde server.
+Er is bewust geen nachtelijke back-up. De kopie bij een update is er om terug te
+draaien en staat op dezelfde server.

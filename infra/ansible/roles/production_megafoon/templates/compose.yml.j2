@@ -12,12 +12,12 @@ x-megafoon: &megafoon
     - /tmp:rw,noexec,nosuid,nodev,size=16m
   volumes:
     - {{ production_megafoon_data_root }}/data:/data
-  # The journal deletes what is older than production_log_max_days; Docker's own log files only have a size.
-  logging: &journal
-    driver: journald
+  # Megafoon never writes the address of a visitor, so a limit in size is enough.
+  logging: &log
+    driver: local
     options:
-      tag: {% raw %}'{{.Name}}'{% endraw %}
-
+      max-size: 10m
+      max-file: "5"
 
 services:
   web:
@@ -65,7 +65,7 @@ services:
       - ALL
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=128m
-    logging: *journal
+    logging: *log
     mem_limit: {{ production_megafoon_memory.render }}m
     memswap_limit: {{ production_megafoon_memory.render }}m
     pids_limit: 256

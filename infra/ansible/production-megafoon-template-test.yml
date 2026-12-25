@@ -5,11 +5,12 @@
   gather_facts: false
   become: false
   vars_files:
-    - roles/production_host_baseline/defaults/main.yml
+    - roles/sanctuary_proxy_site/defaults/main.yml
     - roles/production_megafoon/defaults/main.yml
   vars:
-    ansible_hostname: tuinstra-prod-01
+    ansible_hostname: sanctuary
     production_megafoon_oidc_client_secret: "{{ 'c' * 64 }}"
+    sanctuary_certificates: { megafoon: npm-1, login: npm-2 }
   tasks:
     - name: Create isolated Megafoon render directory
       ansible.builtin.tempfile:
@@ -20,52 +21,55 @@
     - name: Test rendered Megafoon templates
       block:
         # As facts, because vars_files win from the vars of a play.
-        - name: Fill in what the defaults leave open or what prod-01 sets
+        - name: Fill in what the defaults leave open
           ansible.builtin.set_fact:
             production_megafoon_secret_root: "{{ rendered.path }}"
-            production_caddy_enable_https: true
-            production_caddy_log_visitors: false
-            production_log_max_days: 30
             production_megafoon_image: example.invalid/megafoon@sha256:{{ 'a' * 64 }}
             production_megafoon_render_image: example.invalid/megafoon-render@sha256:{{ 'b' * 64 }}
 
-        - name: Render every Megafoon and log template
+        - name: Render every Megafoon template
           ansible.builtin.template:
             src: "{{ item }}"
             dest: "{{ rendered.path }}/{{ item | basename | regex_replace('\\.j2$', '') }}"
             mode: '0600'
-          loop: >-
-            {{ lookup('ansible.builtin.fileglob', playbook_dir + '/roles/production_megafoon/templates/*.j2', wantlist=True)
-               + [playbook_dir + '/roles/production_host_baseline/templates/journald-retention.conf.j2',
-                  playbook_dir + '/roles/production_host_baseline/templates/caddy-compose.yml.j2',
-                  playbook_dir + '/roles/production_host_baseline/templates/Caddyfile.j2'] }}
+          loop: "{{ lookup('ansible.builtin.fileglob', playbook_dir + '/roles/production_megafoon/templates/*.j2', wantlist=True) }}"
+
+        - name: Render both sites of the proxy
+          ansible.builtin.template:
+            src: roles/sanctuary_proxy_site/templates/site.conf.j2
+            dest: "{{ rendered.path }}/{{ item.name }}.conf"
+            mode: '0600'
+          vars:
+            proxy_site_domain: "{{ item.domain }}"
+            proxy_site_upstream: "{{ item.upstream }}"
+            proxy_site_certificate: "{{ item.certificate }}"
+            proxy_site_tell_address: "{{ item.tell }}"
+          loop:
+            - { name: megafoon, domain: megafoon.tuinstra.dev, upstream: 'megafoon:3000', certificate: npm-1, tell: false }
+            - { name: authentik, domain: login.tuinstra.dev, upstream: 'authentik:9000', certificate: npm-2, tell: true }
 
         - name: Validate the shell syntax of the deploy and rollback program
           ansible.builtin.command:
             argv: [bash, -n, "{{ rendered.path }}/tuinstra-megafoon"]
           changed_when: false
 
-        - name: Validate the rendered Compose models
+        - name: Validate the rendered Compose model
           ansible.builtin.command:
-            argv: [docker, compose, --project-directory, "{{ rendered.path }}", --file, "{{ rendered.path }}/{{ item }}", config, --quiet]
-          loop: [compose.yml, caddy-compose.yml]
+            argv: [docker, compose, --project-directory, "{{ rendered.path }}", --file, "{{ rendered.path }}/compose.yml", config, --quiet]
           changed_when: false
-
-        - name: Read what decides how long something is kept
-          ansible.builtin.slurp:
-            src: "{{ rendered.path }}/{{ item }}"
-          loop: [journald-retention.conf, caddy-compose.yml, Caddyfile, compose.yml]
-          register: rendered_privacy
 
         - name: Verify the promises of the privacy page
           ansible.builtin.assert:
             that:
-              - "'MaxRetentionSec=29day' in (rendered_privacy.results[0].content | b64decode)"
-              - "'MaxFileSec=1day' in (rendered_privacy.results[0].content | b64decode)"
-              - "'driver: journald' in (rendered_privacy.results[1].content | b64decode)"
-              - "'request>remote_ip delete' in (rendered_privacy.results[2].content | b64decode)"
-              - "'request>headers delete' in (rendered_privacy.results[2].content | b64decode)"
-              - "'driver: journald' in (rendered_privacy.results[3].content | b64decode)"
+              # One for http and one for https, and nothing else that logs.
+              - site | regex_findall('(?m)^\s*access_log off;$') | length == 2
+              - site | regex_findall('(?m)^\s*error_log /dev/null crit;$') | length == 2
+              - site | regex_findall('(?m)^\s*(?:access|error)_log ') | length == 4
+              - "('$remote_addr' in site) == (item == 'authentik')"
+              - "'$proxy_add_x_forwarded_for' not in site"
+          vars:
+            site: "{{ lookup('ansible.builtin.file', rendered.path + '/' + item + '.conf') }}"
+          loop: [megafoon, authentik]
       always:
         - name: Remove isolated Megafoon render fixtures
           ansible.builtin.file:

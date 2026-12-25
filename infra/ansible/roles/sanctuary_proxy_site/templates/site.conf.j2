@@ -1,0 +1,55 @@
+# {{ proxy_site_domain }}. Managed by Ansible, from the devops repository.
+#
+# No line about a visitor may be written, because the privacy page of Megafoon says so.
+# nginx puts the address of the visitor in every error, and that cannot be switched off.
+# So the errors go too. What goes wrong is in the logs of the service itself.
+
+server {
+	listen 80;
+	listen [::]:80;
+	server_name {{ proxy_site_domain }};
+	access_log off;
+	error_log /dev/null crit;
+
+	include conf.d/include/letsencrypt-acme-challenge.conf;
+	location / {
+		return 301 https://$host$request_uri;
+	}
+}
+
+server {
+	listen 443 ssl;
+	listen [::]:443 ssl;
+	http2 on;
+	server_name {{ proxy_site_domain }};
+	access_log off;
+	error_log /dev/null crit;
+
+	include conf.d/include/ssl-cache.conf;
+	include conf.d/include/ssl-ciphers.conf;
+	ssl_certificate /etc/letsencrypt/live/{{ proxy_site_certificate }}/fullchain.pem;
+	ssl_certificate_key /etc/letsencrypt/live/{{ proxy_site_certificate }}/privkey.pem;
+
+	client_max_body_size {{ proxy_site_max_body }};
+	gzip_types text/css application/javascript text/javascript application/json image/svg+xml;
+
+	location / {
+		# In a variable, so nginx also starts while the service is away. Otherwise every site here would be down.
+		set $upstream http://{{ proxy_site_upstream }};
+		proxy_pass $upstream;
+		proxy_set_header Host $host;
+		proxy_set_header X-Forwarded-Proto $scheme;
+{% if proxy_site_tell_address | bool %}
+		# Not added to what came in: a visitor could send an address along.
+		proxy_set_header X-Forwarded-For $remote_addr;
+		proxy_set_header X-Real-IP $remote_addr;
+{% else %}
+		proxy_set_header X-Forwarded-For "";
+		proxy_set_header X-Real-IP "";
+{% endif %}
+{% if proxy_site_websockets | bool %}
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection $http_connection;
+{% endif %}
+	}
+}

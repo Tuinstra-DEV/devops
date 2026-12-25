@@ -1,0 +1,128 @@
+---
+- name: Validate the proxy site
+  ansible.builtin.assert:
+    that:
+      - ansible_hostname == 'sanctuary'
+      - proxy_site_name is match('^[a-z][a-z0-9-]*$')
+      - proxy_site_domain is match('^[a-z0-9][a-z0-9.-]+[a-z0-9]$')
+      - proxy_site_upstream is match('^[a-z][a-z0-9-]*:[0-9]+$')
+      - proxy_site_certificate is match('^npm-[0-9]+$')
+    fail_msg: >-
+      Refusing to install this site. Look first whether the certificate is filled in:
+      make it in Nginx Proxy Manager and take its number.
+    quiet: true
+
+# A network with only the proxy and this service: nobody else can pretend to be the proxy.
+- name: Look for the network between the proxy and the service
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, network, ls, --quiet, --filter, "name=^{{ proxy_site_name }}-edge$"]
+  register: proxy_site_network
+  changed_when: false
+  check_mode: false
+
+- name: Create that network
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, network, create, "{{ proxy_site_name }}-edge"]
+  when: proxy_site_network.stdout | trim == ''
+  changed_when: true
+
+- name: Look which networks the proxy is in
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, container, inspect, --format, "{% raw %}{{json .NetworkSettings.Networks}}{% endraw %}", "{{ proxy_container }}"]
+  register: proxy_site_networks
+  changed_when: false
+  check_mode: false
+
+- name: Let the proxy into that network
+  ansible.builtin.command:
+    # The lowest priority: the way out of the proxy, and its open ports, stay with the network it has now.
+    argv: [/usr/bin/docker, network, connect, --gw-priority, "-1", "{{ proxy_site_name }}-edge", "{{ proxy_container }}"]
+  when: (proxy_site_name + '-edge') not in (proxy_site_networks.stdout | from_json)
+  changed_when: true
+
+- name: Look for a site with this address in Nginx Proxy Manager
+  # nginx takes the first one it reads, and that is not ours. It would log every visitor.
+  ansible.builtin.command:
+    argv: [/usr/bin/grep, -rlwF, --include=*.conf, "{{ proxy_site_domain }}", "{{ proxy_custom_root | dirname }}"]
+  register: proxy_site_places
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    proxy_site_places.rc > 1 or
+    proxy_site_places.stdout_lines | difference([proxy_custom_root + '/tuinstra/' + proxy_site_name + '.conf']) | length > 0
+
+- name: Create the directory for our own sites
+  ansible.builtin.file:
+    path: "{{ proxy_custom_root }}/tuinstra"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Look at the site as it is now
+  ansible.builtin.stat:
+    path: "{{ proxy_custom_root }}/tuinstra/{{ proxy_site_name }}.conf"
+  register: proxy_site_before
+
+- name: Remember the site as it is now
+  ansible.builtin.slurp:
+    src: "{{ proxy_custom_root }}/tuinstra/{{ proxy_site_name }}.conf"
+  register: proxy_site_before_content
+  when: proxy_site_before.stat.exists
+
+# A mistake that stays behind would only show at the next restart of the proxy, and then every site is down.
+- name: Install the site, or put back what was there
+  block:
+    - name: Install the site
+      ansible.builtin.template:
+        src: site.conf.j2
+        dest: "{{ proxy_custom_root }}/tuinstra/{{ proxy_site_name }}.conf"
+        owner: root
+        group: root
+        mode: '0644'
+      register: proxy_site_file
+
+    - name: Let nginx read our own sites
+      ansible.builtin.lineinfile:
+        path: "{{ proxy_custom_root }}/http.conf"
+        line: include /data/nginx/custom/tuinstra/*.conf;
+        create: true
+        owner: root
+        group: root
+        mode: '0644'
+      register: proxy_site_include
+
+    - name: Validate the complete configuration of the proxy
+      ansible.builtin.command:
+        argv: [/usr/bin/docker, exec, "{{ proxy_container }}", nginx, -t]
+      changed_when: false
+      when: not ansible_check_mode
+  rescue:
+    - name: Take the new site away
+      ansible.builtin.file:
+        path: "{{ proxy_custom_root }}/tuinstra/{{ proxy_site_name }}.conf"
+        state: absent
+      when: not proxy_site_before.stat.exists
+
+    - name: Put the earlier site back
+      ansible.builtin.copy:
+        content: "{{ proxy_site_before_content.content | b64decode }}"
+        dest: "{{ proxy_custom_root }}/tuinstra/{{ proxy_site_name }}.conf"
+        owner: root
+        group: root
+        mode: '0644'
+      when: proxy_site_before.stat.exists
+
+    - name: Say that nothing was changed
+      ansible.builtin.fail:
+        msg: >-
+          nginx refuses the configuration. The site is as it was and the proxy was not reloaded.
+          Does {{ proxy_site_certificate }} exist in Nginx Proxy Manager? See the message above.
+
+- name: Reload the proxy
+  ansible.builtin.command:
+    argv: [/usr/bin/docker, exec, "{{ proxy_container }}", nginx, -s, reload]
+  when:
+    - not ansible_check_mode
+    - proxy_site_file.changed or proxy_site_include.changed
+  changed_when: true

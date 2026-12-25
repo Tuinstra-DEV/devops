@@ -17,9 +17,6 @@
 - name: Configure Docker
   ansible.builtin.import_tasks: docker.yml
 
-- name: Configure how old logs may get
-  ansible.builtin.import_tasks: logs.yml
-
 - name: Apply Docker configuration before starting platform containers
   ansible.builtin.meta: flush_handlers
 

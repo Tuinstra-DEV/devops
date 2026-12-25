@@ -1,0 +1,10 @@
+---
+all:
+  hosts:
+    sanctuary:
+      ansible_host: sanctuary.tuinstra.dev
+      ansible_user: mtuinstra
+      # Made in Nginx Proxy Manager, for example npm-60. Empty: the role refuses to run.
+      sanctuary_certificates:
+        megafoon: ""
+        login: ""

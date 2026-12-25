@@ -1,0 +1,11 @@
+---
+- name: Verify the shared login behind the proxy without changing it
+  hosts: sanctuary
+  become: true
+  gather_facts: true
+  vars_files: [sanctuary/login-proxy.yml]
+  tasks:
+    - name: Run the verification of the proxy site
+      ansible.builtin.import_role:
+        name: sanctuary_proxy_site
+        tasks_from: verify

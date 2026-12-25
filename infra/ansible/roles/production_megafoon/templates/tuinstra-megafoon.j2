@@ -15,8 +15,7 @@ umask 077
 
 readonly root={{ production_megafoon_root | quote }}
 readonly secret_root={{ production_megafoon_secret_root | quote }}
-readonly host_lock={{ ('/run/lock/tuinstra/operations.host.' + ansible_hostname + '.lock') | quote }}
-readonly maintenance_marker=/var/lib/tuinstra-production-restore/maintenance/megafoon
+readonly lock="$root/lock"
 readonly data_root={{ (production_megafoon_data_root + '/data') | quote }}
 readonly copy_max_days={{ production_megafoon_copy_max_days | int }}
 readonly docker=/usr/bin/docker
@@ -42,15 +41,8 @@ compose() {
 cli() { compose "$1" run --rm -T cli "${@:2}" </dev/null; }
 
 take_lock() {
-  # The same lock and the same rules as tuinstra-compose-deploy.
-  if [[ -L "$host_lock" || ! -f "$host_lock" || ! -O "$host_lock" ]]; then
-    fail 77 'authoritative host operation lock is unsafe'
-  fi
-  exec 9<>"$host_lock"
-  flock --exclusive --nonblock 9 || fail 75 'host has another active operation'
-  if [[ -L "$maintenance_marker" || -e "$maintenance_marker" ]]; then
-    fail 75 'application is in a production restore maintenance window'
-  fi
+  exec 9>>"$lock"
+  flock --exclusive --nonblock 9 || fail 75 'another deploy, rollback or cleanup is busy'
 }
 
 check_file() {
