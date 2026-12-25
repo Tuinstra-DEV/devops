@@ -1,0 +1,20 @@
+---
+# One address behind the Nginx Proxy Manager of Sanctuary, without a trace of its visitors.
+# A site made in its own screens always writes an access log and an error log with addresses.
+# So the site is a file here, and the screens are only used for the certificate.
+
+# Filled in by whoever uses this role:
+#   proxy_site_name      name of the file and of the Docker network
+#   proxy_site_domain    public address
+#   proxy_site_upstream  container and port, as seen from the proxy
+proxy_site_max_body: 1m
+# true: the service may know the address of the visitor. It then has to say so on the privacy page.
+proxy_site_tell_address: false
+proxy_site_websockets: false
+
+# The name of the certificate in Nginx Proxy Manager: npm- and its number.
+proxy_site_certificate: ""
+
+proxy_container: nginx-proxy-manager
+# What the container sees as /data/nginx/custom.
+proxy_custom_root: /mnt/nvme/docker/nginx-proxy-manager/data/nginx/custom

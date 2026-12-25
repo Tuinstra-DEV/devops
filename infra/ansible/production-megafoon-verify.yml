@@ -1,6 +1,6 @@
 ---
 - name: Verify Megafoon without changing it
-  hosts: prod01
+  hosts: sanctuary
   become: true
   gather_facts: true
   tasks:

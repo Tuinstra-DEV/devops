@@ -1,5 +1,5 @@
 ---
-production_megafoon_expected_hostname: tuinstra-prod-01
+production_megafoon_expected_hostname: sanctuary
 production_megafoon_domain: megafoon.tuinstra.dev
 production_megafoon_oidc_issuer: https://login.tuinstra.dev/application/o/megafoon/
 
@@ -8,8 +8,11 @@ production_megafoon_oidc_issuer: https://login.tuinstra.dev/application/o/megafo
 production_megafoon_image: ""
 production_megafoon_render_image: ""
 
-production_megafoon_edge_network: tuinstra-edge
-production_megafoon_root: /var/www/megafoon
+# The certificate in Nginx Proxy Manager, see the inventory.
+production_megafoon_certificate: "{{ sanctuary_certificates.megafoon | default('') }}"
+# Only the proxy and web are in it. Made by the role sanctuary_proxy_site.
+production_megafoon_edge_network: megafoon-edge
+production_megafoon_root: /opt/tuinstra/megafoon
 production_megafoon_secret_root: /etc/tuinstra/megafoon
 production_megafoon_data_root: /var/lib/tuinstra/megafoon
 production_megafoon_program: /usr/local/sbin/tuinstra-megafoon
@@ -19,7 +22,7 @@ production_megafoon_uid: 10001
 # The privacy page promises that a copy of the database is gone after this many days.
 production_megafoon_copy_max_days: 30
 
-# In MiB. All running containers of Megafoon together may use at most the total.
+# In MiB. Sanctuary has room for more, but this is what was measured. All running containers of Megafoon together may use at most the total.
 production_megafoon_memory_total: 870
 production_megafoon_memory:
   web: 192

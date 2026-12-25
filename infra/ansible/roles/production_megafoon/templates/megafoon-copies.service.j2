@@ -5,7 +5,7 @@ ConditionPathExists={{ production_megafoon_data_root }}/data
 [Service]
 Type=oneshot
 ExecStart={{ production_megafoon_program }} clean
-# Another operation on this host goes first; tomorrow is still in time.
+# A deploy goes first; tomorrow is still in time.
 SuccessExitStatus=75
 UMask=0077
 NoNewPrivileges=true
@@ -16,4 +16,4 @@ ProtectHome=true
 ProtectKernelModules=true
 ProtectKernelTunables=true
 ProtectSystem=strict
-ReadWritePaths={{ production_megafoon_data_root }}/data {{ production_megafoon_root }} /run/lock/tuinstra
+ReadWritePaths={{ production_megafoon_data_root }}/data {{ production_megafoon_root }}

@@ -1,6 +1,0 @@
-{{ production_megafoon_domain }} {
-	encode zstd gzip
-	reverse_proxy megafoon:3000 {
-		health_uri /healthz
-	}
-}

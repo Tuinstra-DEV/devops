@@ -64,13 +64,10 @@ class DeployAndRollbackTest(unittest.TestCase):
         docker = self.base / "docker/docker"
         docker.write_text(FAKE_DOCKER, encoding="utf-8")
         docker.chmod(0o755)
-        (self.base / "lock").touch()
         text = PROGRAM
         for old, new in (
             ("{{ production_megafoon_root | quote }}", f"'{self.base}/www'"),
             ("{{ production_megafoon_secret_root | quote }}", f"'{self.base}/secret'"),
-            ("{{ ('/run/lock/tuinstra/operations.host.' + ansible_hostname + '.lock') | quote }}", f"'{self.base}/lock'"),
-            ("/var/lib/tuinstra-production-restore/maintenance/megafoon", f"'{self.base}/maintenance'"),
             ("{{ (production_megafoon_data_root + '/data') | quote }}", f"'{self.base}/data'"),
             ("{{ production_megafoon_copy_max_days | int }}", "30"),
             ("readonly docker=/usr/bin/docker", f"readonly docker='{docker}'"),
@@ -172,13 +169,11 @@ class DeployAndRollbackTest(unittest.TestCase):
         self.assertRuns("two")
         self.assertIn("one", self.file("previous").read_text())
 
-    def test_other_work_on_the_host_goes_first(self) -> None:
+    def test_two_at_once_is_refused(self) -> None:
         self.deploy("one")
-        with subprocess.Popen(["flock", str(self.base / "lock"), "sleep", "2"]):
+        with subprocess.Popen(["flock", str(self.base / "www/lock"), "sleep", "2"]):
             time.sleep(0.5)
             self.assertEqual(self.deploy("two")[0], 75)
-        (self.base / "maintenance").touch()
-        self.assertEqual(self.deploy("two")[0], 75)
         self.assertRuns("one")
 
     def test_only_pinned_images_and_known_words(self) -> None:

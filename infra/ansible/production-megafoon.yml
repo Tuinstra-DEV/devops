@@ -1,13 +1,7 @@
 ---
-- name: Configure the production host baseline required by Megafoon
-  hosts: prod01
-  become: true
-  gather_facts: true
-  roles:
-    - production_host_baseline
-
+# Changes nothing on Sanctuary outside Megafoon itself, apart from its own site in the proxy.
 - name: Install and verify Megafoon
-  hosts: prod01
+  hosts: sanctuary
   become: true
   gather_facts: true
   roles:

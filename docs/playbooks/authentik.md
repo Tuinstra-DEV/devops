@@ -50,10 +50,18 @@ docker compose -f compose.yml -f compose.local.yml up -d --wait
 
 ## Voor het eerst neerzetten
 
-1. **Netwerk.** Maak een Docker-netwerk waar alleen de proxy en authentik in
-   zitten. Zet de naam in `AUTHENTIK_EDGE_NETWORK` en het subnet in
-   `AUTHENTIK_TRUSTED_PROXY_CIDRS`. Wie in dat subnet zit, kan het adres van
-   een bezoeker vervalsen, dus houd het klein.
+1. **Proxy, DNS en netwerk.** Volg stap 1 tot en met 3 van het
+   [draaiboek van Megafoon](megafoon-production.md). `login-proxy` maakt het
+   netwerk `authentik-edge`, waar alleen de proxy en authentik in zitten. Zet die
+   naam in `AUTHENTIK_EDGE_NETWORK` en het subnet in
+   `AUTHENTIK_TRUSTED_PROXY_CIDRS`. Dit laat het subnet zien:
+
+   ```bash
+   docker network inspect authentik-edge --format '{{(index .IPAM.Config 0).Subnet}}'
+   ```
+
+   Wie in dat subnet zit, kan het adres van een bezoeker vervalsen. Zet er dus
+   niets anders in.
 2. **Geheimen.** Maak ze op de server zelf, met `openssl rand -hex 32`, in
    `.env` met rechten `0600`. Toon ze niet en zet ze niet in een chat.
 3. **Starten en controleren.**
@@ -66,10 +74,8 @@ docker compose -f compose.yml -f compose.local.yml up -d --wait
    Ga pas verder bij `VERIFY OK`. Bij een eerste start kunnen twee bestanden
    elkaar blokkeren; `verify.py` past ze dan opnieuw toe. Tot die tijd blijft
    een toepassing dicht.
-4. **Proxy en DNS.** Stuur `login.tuinstra.dev` met https door naar
-   `authentik:9000`. De proxy moet `Host`, `X-Forwarded-For` en
-   `X-Forwarded-Proto` zelf zetten en meegestuurde waarden overschrijven.
-   WebSockets moeten aan staan.
+4. **Van buiten controleren.** `./scripts/production-megafoon login-proxy-verify`,
+   vanaf de Mac.
 5. **Account.** Marcel doet dit zelf, zie hieronder.
 
 ## Een account maken, of opnieuw binnenkomen zonder passkey
@@ -165,8 +171,9 @@ uitwisselbaar. Dat gaat via kopie en terugzetten.
 
 ## Kopie maken en terugzetten
 
-De kopie bevat alle accounts en sleutels. Bewaar hem met rechten `0600` en gooi
-hem weg als hij niet meer nodig is.
+De kopie bevat alle accounts, sleutels en inlogpogingen. Bewaar hem met rechten
+`0600` en gooi hem weg als hij niet meer nodig is, **uiterlijk na 30 dagen**. Dat
+belooft de privacypagina van Megafoon, en niets doet het vanzelf.
 
 ```bash
 umask 077

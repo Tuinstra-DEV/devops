@@ -1,0 +1,9 @@
+---
+# authentik itself is started by hand, see docs/playbooks/authentik.md. This is its place in the proxy.
+- name: Put the shared login behind the proxy of Sanctuary
+  hosts: sanctuary
+  become: true
+  gather_facts: true
+  vars_files: [sanctuary/login-proxy.yml]
+  roles:
+    - sanctuary_proxy_site

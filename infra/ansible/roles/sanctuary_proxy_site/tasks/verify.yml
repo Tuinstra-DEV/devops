@@ -1,0 +1,43 @@
+---
+- name: Compare the site with what it should be
+  ansible.builtin.template:
+    src: site.conf.j2
+    dest: "{{ proxy_custom_root }}/tuinstra/{{ proxy_site_name }}.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  check_mode: true
+  register: proxy_site_wanted
+  failed_when: proxy_site_wanted.changed
+
+- name: Find every place where the proxy knows this address
+  ansible.builtin.command:
+    argv: [/usr/bin/grep, -rlwF, --include=*.conf, "{{ proxy_site_domain }}", "{{ proxy_custom_root | dirname }}"]
+  register: proxy_site_places
+  changed_when: false
+  check_mode: false
+  # A second one, made in the screens, would win and log every visitor.
+  failed_when: proxy_site_places.stdout_lines != [proxy_custom_root + '/tuinstra/' + proxy_site_name + '.conf']
+
+- name: Ask the proxy for the site, with a valid certificate
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/curl
+      - --silent
+      - --show-error
+      - --output
+      - /dev/null
+      - --max-time
+      - "10"
+      - --resolve
+      - "{{ proxy_site_domain }}:443:127.0.0.1"
+      - --write-out
+      - "%{http_code}"
+      - "https://{{ proxy_site_domain }}{{ proxy_site_check_path }}"
+  register: proxy_site_answer
+  changed_when: false
+  check_mode: false
+  retries: 6
+  delay: 5
+  until: proxy_site_answer.stdout == '200'
+  when: proxy_site_check_path is defined
