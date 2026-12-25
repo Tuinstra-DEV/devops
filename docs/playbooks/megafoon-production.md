@@ -1,5 +1,9 @@
 # Megafoon op tuinstra-prod-01
 
+> **Niet gebruiken.** Megafoon komt op Sanctuary (besluit Marcel, 25 december
+> 2026). De rol hieronder is nog voor `prod01` gemaakt en weigert daar nu te
+> draaien. Hij wordt omgebouwd; daarna wordt dit draaiboek herschreven.
+
 Elke stap op een server vraagt vooraf akkoord van Marcel. Dit draaiboek volgt
 dat van [Umami](umami-production.md).
 
