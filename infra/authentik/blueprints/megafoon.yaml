@@ -7,6 +7,11 @@ entries:
   - model: authentik_blueprints.metaapplyblueprint
     attrs:
       identifiers:
+        name: Tuinstra - Passkey login
+      required: true
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
         name: Default - Provider authorization flow (implicit consent)
       required: true
   - model: authentik_blueprints.metaapplyblueprint
@@ -27,6 +32,29 @@ entries:
     attrs:
       is_superuser: false
 
+  # The same login as everywhere, with the face of Megafoon: login.css looks at
+  # this slug. The passkey and the rules around it stay those of login.yaml.
+  - model: authentik_flows.flow
+    id: login-flow
+    identifiers:
+      slug: megafoon-login
+    attrs:
+      name: Inloggen bij Megafoon
+      title: Inloggen bij Megafoon
+      designation: authentication
+      authentication: none
+      background: /static/dist/assets/tuinstra/megafoon-vlak.svg
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf login-flow
+      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, passkey-login-validate]]
+      order: 10
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf login-flow
+      stage: !Find [authentik_stages_user_login.userloginstage, [name, passkey-login-session]]
+      order: 20
+
   - model: authentik_providers_oauth2.oauth2provider
     id: provider
     identifiers:
@@ -38,6 +66,7 @@ entries:
       # Refreshing returns the current groups: that is how Megafoon learns that
       # somebody was taken out of the group. authentik sends no message for it.
       grant_types: [authorization_code, refresh_token]
+      authentication_flow: !KeyOf login-flow
       authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
       # Logging out of Megafoon also ends the login here. The built-in provider
       # flow keeps it alive, and then the next login needs no passkey.

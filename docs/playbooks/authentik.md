@@ -19,7 +19,9 @@ Vlak na de start gebruiken ze lokaal samen ongeveer 450 MB. Geen enkele
 container ziet de Docker-socket of draait als root.
 
 - `blueprints/login.yaml`: inloggen met alleen een passkey, wachtwoorden dicht.
-- `blueprints/megafoon.yaml`: groep, toepassing en koppeling van Megafoon.
+- `blueprints/megafoon.yaml`: groep, toepassing, koppeling en eigen inlogpagina
+  van Megafoon.
+- `blueprints/login.css` en `assets/`: hoe de inlogpagina's eruitzien.
 - `verify.py`: controleert een draaiende installatie. Draai hem na elke start.
 
 ## Lokaal testen
@@ -117,6 +119,35 @@ Moet iemand er meteen uit, haal hem dan uit de groep én verwijder zijn sessies.
 4. Verwijs met `!KeyOf` naar het doel van een koppeling, niet met `!Find`.
    Met `!Find` werkt een bestand maar één keer.
 
+## Hoe de inlogpagina eruitziet
+
+Standaard is alles op `login.tuinstra.dev` van Tuinstra.DEV: donker, met het
+gele blokje. Een tool hoeft daar niets voor te doen.
+
+Een tool met een eigen gezicht heeft twee dingen nodig:
+
+1. Een eigen inlogstroom in zijn blueprint, met dezelfde twee stappen als
+   `passkey-login`, en `authentication_flow` bij de koppeling. Zie
+   `megafoon-login`. `verify.py` controleert dat Megafoon hetzelfde vraagt als
+   de standaard; zet een nieuwe tool daarbij.
+2. Een blok in `login.css` met wat er anders is: naam, logo, kleuren, letters en
+   beeld. Zet nieuwe bestanden in `assets/`. Die map is openbaar.
+
+Goed om te weten:
+
+- Na een wijziging in `login.css` draai je `verify.py`. Die zet hem erin.
+- Wie al bij een andere tool is ingelogd, ziet de inlogpagina niet.
+- De pagina "Je hebt geen toegang" is altijd die van Tuinstra.DEV. "Ander
+  account gebruiken" logt uit en laat je opnieuw inloggen. Je komt dan op je
+  overzicht uit, en niet meteen in de tool.
+- Na een link om opnieuw binnen te komen zet authentik het stijlblad zelf uit,
+  tot je weer met je passkey inlogt. Het logo en de achtergrond blijven.
+- `login.css` leunt op namen binnen authentik. Bekijk de inlogpagina na elke
+  update van authentik; gaat er iets mis, dan blijft inloggen gewoon werken.
+- Een paar zinnen staan in `login.css`, omdat authentik daar geen Nederlands
+  voor heeft.
+- Het beeld van Megafoon is gemaakt van het inlogscherm in de repo `megafoon`.
+
 ## Updaten
 
 Kijk minstens elke maand, en meteen bij een beveiligingsmelding op
@@ -124,7 +155,7 @@ Kijk minstens elke maand, en meteen bij een beveiligingsmelding op
 hoofdversie over.
 
 1. Lees de release notes. Zet de nieuwe versie én digest in `compose.yml`.
-2. Draai de lokale test en maak een PR.
+2. Draai de lokale test, bekijk de inlogpagina's en maak een PR.
 3. Maak op de server eerst een kopie, zie hieronder. **Authentik kan niet terug
    naar een oudere versie zonder die kopie.**
 4. `docker compose pull`, `docker compose up -d --wait` en daarna `verify.py`.

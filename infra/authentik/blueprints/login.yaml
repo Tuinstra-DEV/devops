@@ -64,8 +64,23 @@ entries:
       domain: authentik-default
     attrs:
       default: true
-      branding_title: Tuinstra
+      branding_title: Tuinstra.DEV
+      # The files come with this repository, see "assets" in compose.yml.
+      branding_logo: /static/dist/assets/tuinstra/tuinstra.svg
+      branding_favicon: /static/dist/assets/tuinstra/tuinstra-32.png
+      branding_default_flow_background: /static/dist/assets/tuinstra/tuinstra-vlak.svg
+      branding_custom_css: !File /blueprints/tuinstra/login.css
       flow_authentication: !KeyOf login-flow
+      attributes:
+        settings:
+          locale: nl
+
+  # What somebody sees while adding a passkey, in Dutch.
+  - model: authentik_flows.flow
+    identifiers:
+      slug: default-authenticator-webauthn-setup
+    attrs:
+      title: Passkey toevoegen
 
   # New passkeys must live on the device and always ask for user verification,
   # otherwise they cannot be used to log in without a username.

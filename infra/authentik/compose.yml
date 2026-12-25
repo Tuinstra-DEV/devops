@@ -37,6 +37,8 @@ x-authentik: &authentik
   volumes:
     - data:/data
     - ./blueprints:/blueprints/tuinstra:ro
+    # Logos, letters and pictures of the login pages. Everybody can see these.
+    - ./assets:/web/dist/assets/tuinstra:ro
   security_opt:
     - no-new-privileges:true
   cap_drop:
