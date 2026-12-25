@@ -93,8 +93,9 @@ account en zet dat in de groepen `authentik Admins` en `megafoon`. Maak daarna
 een link voor dat account. `akadmin` krijgt geen passkey en is dan alleen nog
 via de server te gebruiken.
 
-Zet in het beheer bij Systeem, Instellingen de avatars op `initials`. Anders
-vraagt authentik plaatjes op bij Gravatar.
+`verify.py` zet plaatjes van Gravatar uit. Het keurt af dat gebeurtenissen,
+waarin het adres van een bezoeker staat, langer dan een jaar blijven. In de logs
+staan alleen waarschuwingen en fouten, geen bezoeken.
 
 ## Iemand toegang geven of weghalen
 
