@@ -82,25 +82,31 @@ docker compose -f compose.yml -f compose.local.yml up -d --wait
 ## Een account maken, of opnieuw binnenkomen zonder passkey
 
 Een nieuw account en kwijtgeraakte passkeys werken hetzelfde: een link die één
-keer werkt.
+keer werkt. **Wie de link heeft, is ingelogd als die persoon.** Deel hem dus
+niet via chat of e-mail.
 
-```bash
-docker compose exec worker ak create_recovery_key 15 <gebruikersnaam>
-```
+1. Maak het account. Deze opdracht mag vaker draaien. Hij zet Marcel in de
+   groepen `authentik Admins` en `megafoon`. Bestaat het account al, sla deze
+   stap dan over.
 
-De opdracht toont een pad. Zet daar `https://login.tuinstra.dev` voor en open
-het binnen 15 minuten. **Wie de link heeft, is ingelogd als die persoon.**
-Deel hem dus niet via chat of e-mail.
+   ```bash
+   ssh mtuinstra@sanctuary.tuinstra.dev 'cd ~/authentik && docker compose exec -T worker ak shell -c "from authentik.core.models import Group, User; u, nieuw = User.objects.get_or_create(username=\"marcel\", defaults={\"name\": \"Marcel\"}); [g.users.add(u) for g in Group.objects.filter(name__in=[\"authentik Admins\", \"megafoon\"])]; print(\"ACCOUNT\", u.username, sorted(g.name for g in u.groups.all()))"' 2>/dev/null | grep ACCOUNT
+   ```
 
-1. Open de link en ga naar Instellingen, MFA-apparaten.
-2. Voeg een passkey toe, en een tweede op een ander apparaat als reserve.
-3. Bij verlies: verwijder daar ook de oude passkeys.
-4. Log uit en log in met de passkey.
+2. Open de link. Deze opdracht draait op de Mac en opent hem meteen in de
+   browser, zonder hem te tonen. De link werkt 15 minuten.
 
-De allereerste keer gebruik je `akadmin`. Maak daarmee in het beheer je eigen
-account en zet dat in de groepen `authentik Admins` en `megafoon`. Maak daarna
-een link voor dat account. `akadmin` krijgt geen passkey en is dan alleen nog
-via de server te gebruiken.
+   ```bash
+   ssh mtuinstra@sanctuary.tuinstra.dev 'cd ~/authentik && docker compose exec -T worker ak create_recovery_key 15 marcel' 2>/dev/null | sed -n 's#^/recovery#https://login.tuinstra.dev/recovery#p' | xargs open
+   ```
+
+3. Kies in de browser het tandwiel, Credentials, Inschrijven, Passkey. Doe dat
+   twee keer, op twee plekken. De tweede is je reserve.
+4. Bij verlies: verwijder daar ook de oude passkeys.
+5. Log uit en log in met de passkey.
+
+Het account `akadmin` maakt authentik zelf. Het krijgt geen passkey, zit niet in
+de groep `megafoon` en is alleen via de server te gebruiken.
 
 `verify.py` zet plaatjes van Gravatar uit. Het keurt af dat gebeurtenissen,
 waarin het adres van een bezoeker staat, langer dan een jaar blijven. In de logs
