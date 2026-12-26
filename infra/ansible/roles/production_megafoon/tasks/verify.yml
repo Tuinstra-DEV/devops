@@ -152,4 +152,5 @@
     proxy_site_domain: "{{ production_megafoon_domain }}"
     proxy_site_upstream: megafoon:3000
     proxy_site_certificate: "{{ production_megafoon_certificate }}"
+    proxy_site_down_page: "{{ production_megafoon_down_page }}"
     proxy_site_check_path: /healthz

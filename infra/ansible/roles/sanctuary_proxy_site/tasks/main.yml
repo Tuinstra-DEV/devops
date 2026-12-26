@@ -66,6 +66,16 @@
     group: root
     mode: '0755'
 
+# Before the site that shows it. Not part of the way back below: nginx only reads it when it is needed.
+- name: Install the page for when the service is away
+  ansible.builtin.copy:
+    src: "{{ proxy_site_down_page }}"
+    dest: "{{ proxy_custom_root }}/tuinstra/{{ proxy_site_name }}.html"
+    owner: root
+    group: root
+    mode: '0644'
+  when: proxy_site_down_page | length > 0
+
 - name: Look at the site as it is now
   ansible.builtin.stat:
     path: "{{ proxy_custom_root }}/tuinstra/{{ proxy_site_name }}.conf"

@@ -11,6 +11,9 @@ proxy_site_max_body: 1m
 # true: the service may know the address of the visitor. It then has to say so on the privacy page.
 proxy_site_tell_address: false
 proxy_site_websockets: false
+# A complete HTML page, on the computer that runs Ansible, for when the service does not answer. It is served with
+# status 503 and may not need anything else: there is nobody to give it. Empty: the bare error page of nginx.
+proxy_site_down_page: ""
 
 # The name of the certificate in Nginx Proxy Manager: npm- and its number.
 proxy_site_certificate: ""

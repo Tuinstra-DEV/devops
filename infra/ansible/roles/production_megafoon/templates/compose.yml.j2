@@ -46,6 +46,8 @@ services:
     command: [node, server/worker/main.mjs]
     environment:
       RENDER_URL: http://render:4502
+      # Instagram takes the images from this address. The secrets of web do not belong here.
+      ORIGIN: https://{{ production_megafoon_domain }}
     mem_limit: {{ production_megafoon_memory.worker }}m
     memswap_limit: {{ production_megafoon_memory.worker }}m
     # Killed earlier, it may be unclear whether a post went online.

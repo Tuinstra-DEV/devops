@@ -210,6 +210,21 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(re.findall(r"env_file", COMPOSE), ["env_file"], "only web gets the secret")
         self.assertIn("internal: true", COMPOSE)
 
+    def test_the_worker_knows_the_address_and_no_secret(self) -> None:
+        worker = COMPOSE.split("\n  worker:\n")[1].split("\n  render:\n")[0]
+        settings = re.findall(r"^      ([A-Z_]+): (.+)$", worker, re.M)
+        self.assertEqual(settings, [("RENDER_URL", "http://render:4502"), ("ORIGIN", "https://{{ production_megafoon_domain }}")])
+
+    def test_the_page_for_when_it_is_away_needs_nothing_else(self) -> None:
+        page = (ROLE / "files/megafoon-plat.html").read_text(encoding="utf-8")
+        for address in re.findall(r"""(?:src|href)="([^"]*)"|url\("?([^)"]*)""", page):
+            self.assertRegex("".join(address), r"^(data:|/app$)")
+        self.assertNotRegex(page, r"@import|<script src|<link rel=\"stylesheet")
+        self.assertEqual(re.findall(r"fetch\(\"([^\"]+)\"", page), ["/healthz"])
+        # A picture that is forgotten would leave its place in the text.
+        self.assertNotRegex(page, r"@[A-Z]+@")
+        self.assertLess(len(page), 200_000)
+
     def test_memory_stays_within_the_total(self) -> None:
         total = int(re.search(r"memory_total: (\d+)", DEFAULTS).group(1))
         parts = [int(n) for n in re.findall(r"^  \w+: (\d+)$", DEFAULTS, re.M)]

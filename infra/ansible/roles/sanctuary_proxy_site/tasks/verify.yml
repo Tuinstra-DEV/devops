@@ -10,6 +10,18 @@
   register: proxy_site_wanted
   failed_when: proxy_site_wanted.changed
 
+- name: Compare the page for when the service is away with what it should be
+  ansible.builtin.copy:
+    src: "{{ proxy_site_down_page }}"
+    dest: "{{ proxy_custom_root }}/tuinstra/{{ proxy_site_name }}.html"
+    owner: root
+    group: root
+    mode: '0644'
+  check_mode: true
+  register: proxy_site_wanted_page
+  failed_when: proxy_site_wanted_page.changed
+  when: proxy_site_down_page | length > 0
+
 - name: Find every place where the proxy knows this address
   ansible.builtin.command:
     argv: [/usr/bin/grep, -rlwF, --include=*.conf, "{{ proxy_site_domain }}", "{{ proxy_custom_root | dirname }}"]

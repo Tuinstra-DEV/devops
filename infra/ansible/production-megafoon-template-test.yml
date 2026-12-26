@@ -45,9 +45,10 @@
             proxy_site_upstream: "{{ item.upstream }}"
             proxy_site_certificate: "{{ item.certificate }}"
             proxy_site_tell_address: "{{ item.tell }}"
+            proxy_site_down_page: "{{ item.page }}"
           loop:
-            - { name: megafoon, domain: megafoon.tuinstra.dev, upstream: 'megafoon:3000', certificate: npm-1, tell: false }
-            - { name: authentik, domain: login.tuinstra.dev, upstream: 'authentik:9000', certificate: npm-2, tell: true }
+            - { name: megafoon, domain: megafoon.tuinstra.dev, upstream: 'megafoon:3000', certificate: npm-1, tell: false, page: "{{ production_megafoon_down_page }}" }
+            - { name: authentik, domain: login.tuinstra.dev, upstream: 'authentik:9000', certificate: npm-2, tell: true, page: '' }
 
         - name: Validate the shell syntax of the deploy and rollback program
           ansible.builtin.command:
@@ -70,9 +71,18 @@
               - "('X-Forwarded-For \"\";' in site) == (item == 'megafoon')"
               - site is not search('ssl_certificate(_key)? /')
               - "'$proxy_add_x_forwarded_for' not in site"
+              # Only Megafoon has a page for when it is away. What a service answers itself always goes through.
+              - "('error_page 502 504 =503 @down;' in site) == (item == 'megafoon')"
+              - "'proxy_intercept_errors' not in site"
           vars:
             site: "{{ lookup('ansible.builtin.file', rendered.path + '/' + item + '.conf') }}"
           loop: [megafoon, authentik]
+
+        - name: Verify that the page for when Megafoon is away is there
+          ansible.builtin.stat:
+            path: "{{ production_megafoon_down_page }}"
+          register: down_page
+          failed_when: not down_page.stat.exists
       always:
         - name: Remove isolated Megafoon render fixtures
           ansible.builtin.file:

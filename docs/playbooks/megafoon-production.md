@@ -26,7 +26,7 @@ bezoeker het IP-adres op. `verify` en `deploy` keuren dat af.
 
 De proxy zit met elk van de twee in een eigen netwerk: `megafoon-edge` en
 `authentik-edge`. De rol regelt dat. Wordt de container van de proxy ooit opnieuw
-gemaakt, dan is hij die netwerken kwijt en geven beide adressen een foutpagina.
+gemaakt, dan is hij die netwerken kwijt en is geen van beide adressen bereikbaar.
 Draai dan `login-proxy` en `deploy` opnieuw. Zo voorkom je het: zet de netwerken in het
 Compose-bestand van de proxy, nadat ze zijn gemaakt.
 
@@ -40,6 +40,29 @@ services:
 networks:
   megafoon-edge: { external: true }
   authentik-edge: { external: true }
+```
+
+### Als Megafoon niet antwoordt
+
+Dan laat de proxy zelf een pagina zien: "Megafoon is even stil." Dat gebeurt ook
+even bij elke uitrol, en als de proxy het netwerk kwijt is. De pagina kijkt elke 15
+seconden of Megafoon er weer is.
+
+- Het is één bestand zonder iets erbuiten:
+  `infra/ansible/roles/production_megafoon/files/megafoon-plat.html`. `deploy` zet het
+  naast het bestand van de site in de proxy, en `verify` vergelijkt het.
+- De status is altijd 503, dus niemand bewaart de pagina of zet hem in een
+  zoekmachine. Vraagt de app om gegevens, dan komt er een korte melding in JSON en
+  nooit een webpagina.
+- Een fout die Megafoon zelf geeft, blijft zoals Megafoon hem geeft.
+- De login en alle andere sites houden hun eigen foutpagina.
+
+Verander je iets aan de rol `sanctuary_proxy_site`, draai dan de proef met een
+nagebouwde Sanctuary en de echte Nginx Proxy Manager. Die draait helemaal in Docker
+op je eigen computer en duurt ongeveer twee minuten:
+
+```bash
+python3 scripts/sanctuary-proxy-local-test.py
 ```
 
 ## Voor het eerst neerzetten
@@ -132,9 +155,9 @@ sudo tuinstra-megafoon rollback --restore-copy
 
 **Alles wat na die kopie is gemaakt, is daarna weg uit de app.** Ook staat
 plaatsen uit en zijn alle akkoorden weg, zodat er nooit iets dubbel online gaat.
-Kijk eerst op de kanalen wat er al staat, en zet plaatsen daarna in de app weer
-aan. De vervangen database blijft nog hoogstens 30 dagen bewaard als
-`app.db.replaced-…`.
+Open daarna de app en kies **Nakijken**. Je loopt per post na of hij al op
+Instagram staat, en pas als dat klaar is, kan plaatsen weer aan. De vervangen
+database blijft nog hoogstens 30 dagen bewaard als `app.db.replaced-…`.
 
 Je kunt één versie terug. Zet daarna ook de digests in deze repository terug,
 anders zet de volgende `deploy` de nieuwe versie weer neer.
@@ -150,7 +173,7 @@ Verander je hier iets, verander dan ook die tekst.
 | Een kopie van de login is na hoogstens 30 dagen weg | met de hand, zie [authentik](authentik.md#kopie-maken-en-terugzetten) | niemand |
 | Inlogpogingen zijn na een jaar weg | instelling van authentik | `verify.py` van authentik |
 
-De prijs: geeft de proxy een foutpagina, dan staat de reden niet in zijn logs.
+De prijs: laat de proxy zien dat Megafoon stil is, dan staat de reden niet in zijn logs.
 Kijk dan bij Megafoon zelf, of vraag het de proxy:
 
 ```bash
