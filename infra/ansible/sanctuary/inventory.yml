@@ -4,7 +4,7 @@ all:
     sanctuary:
       ansible_host: sanctuary.tuinstra.dev
       ansible_user: mtuinstra
-      # Made in Nginx Proxy Manager, for example npm-60. Empty: the role refuses to run.
+      # Made in Nginx Proxy Manager. Do not delete them there, although no host seems to use them.
       sanctuary_certificates:
-        megafoon: ""
-        login: ""
+        megafoon: npm-59
+        login: npm-58

@@ -48,20 +48,33 @@ networks:
    adres wijzen als `sanctuary.tuinstra.dev`.
 2. **Certificaten.** Maak in Nginx Proxy Manager, bij SSL Certificates, voor elk
    adres een certificaat van Let's Encrypt. Zet de twee nummers in
-   `infra/ansible/sanctuary/inventory.yml`, bijvoorbeeld `npm-60`, in een PR. In de
+   `infra/ansible/sanctuary/inventory.yml`, bijvoorbeeld `npm-59`, in een PR. In de
    schermen lijken ze daarna ongebruikt. Verwijder ze niet: dan werkt dat adres
    niet meer. De andere sites merken er niets van.
 3. **De login.** `./scripts/production-megafoon login-proxy` maakt het netwerk en
    opent het adres. Zet daarna authentik neer, zie [authentik](authentik.md), en
    controleer met `./scripts/production-megafoon login-proxy-verify`.
-4. **De images.** Zet beide met hun `sha256`-digest in
-   `infra/ansible/roles/production_megafoon/defaults/main.yml`, in een PR. Zijn ze
-   privé, zet dan (na stap 5) op de server een Docker-login die alleen images mag lezen, in
-   `/etc/tuinstra/megafoon/docker-config/config.json`, van root en met rechten
-   `0600`.
+4. **De images.** Ze staan privé bij GitHub. Wil je een nieuwere versie, zie dan
+   [hieronder](#een-nieuwe-versie). Op Sanctuary staat al een
+   login bij GitHub die ze mag lezen. Zet daar (na stap 5) een kopie van neer die
+   alleen root kan lezen:
+
+   ```bash
+   sudo install -d -m 0700 /etc/tuinstra/megafoon/docker-config
+   sudo install -m 0600 -o root -g root ~/.docker/config.json /etc/tuinstra/megafoon/docker-config/config.json
+   ```
+
+   Verloopt het token of krijgt Sanctuary een nieuwe login, doe dit dan opnieuw.
 5. **Het gedeelde geheim.** Dit is `MEGAFOON_OIDC_CLIENT_SECRET` van authentik. Zet
    het in `/etc/tuinstra/megafoon/oidc-client-secret`, van root en met rechten
-   `0600`. Toon het niet en zet het niet in een chat. Bestaat de map nog niet,
+   `0600`. Zo gaat het van het ene bestand naar het andere zonder dat het op het
+   scherm komt:
+
+   ```bash
+   sudo sh -c 'umask 077; sed -n "s/^MEGAFOON_OIDC_CLIENT_SECRET=//p" /home/mtuinstra/authentik/.env > /etc/tuinstra/megafoon/oidc-client-secret'
+   ```
+
+   Toon het niet en zet het niet in een chat. Bestaat de map nog niet,
    draai dan eerst `deploy`: die maakt haar en stopt daarna vanzelf.
 6. **Megafoon.**
 
@@ -77,13 +90,20 @@ networks:
      --file /opt/tuinstra/megafoon/compose.yml run --rm cli project projectdata/<map>
    ```
 
-Zolang de digests of certificaten leeg zijn, weigert de rol. `deploy` mag je
+Zolang de certificaten leeg zijn, weigert de rol. `deploy` mag je
 herhalen; is er niets nieuw, dan verandert er niets.
 
 ## Een nieuwe versie
 
-Zet de twee nieuwe digests in de defaults van de rol, en draai `deploy`. Dan
-gebeurt dit:
+Sla de images op vanaf `main` van `megafoon`:
+
+```bash
+gh workflow run publish.yml --ref main --repo Tuinstra-DEV/megafoon
+```
+
+Zet de twee regels uit de samenvatting van die taak in
+`infra/ansible/roles/production_megafoon/defaults/main.yml`, in een PR, en draai
+daarna `deploy`. Dan gebeurt dit:
 
 1. De images worden opgehaald. Lukt dat niet, dan verandert er niets.
 2. Web en worker stoppen. De worker krijgt 50 seconden om af te maken waar hij
