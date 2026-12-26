@@ -67,11 +67,12 @@ body:has(ak-flow-executor[slug="megafoon-login"]) {
   --login-box-edge: rgb(255 255 255 / 24%);
   --login-focus: #fff;
   --login-picture: url("/static/dist/assets/tuinstra/megafoon.webp");
-  --login-picture-place: right bottom / auto min(100%, 58vw);
+  /* The picture is a little higher than its place, so that the upper poster is whole. Where there is no room for it, it is behind the bar. */
+  --login-picture-place: right bottom / auto calc(min(100%, 58vw) * 1394 / 1330);
   --login-picture-phone: url("/static/dist/assets/tuinstra/megafoon-telefoon.webp");
   --login-picture-phone-place: right bottom / 100% auto;
-  --login-picture-stacked: auto min(100% - 300px, 520px);
-  --login-picture-low: auto 100%;
+  --login-picture-stacked: auto min(100% - 300px, 545px);
+  --login-picture-low: auto calc(100% * 1394 / 1330);
   --login-picture-room: 380px;
   --login-extras: none;
 }

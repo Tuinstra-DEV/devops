@@ -12,6 +12,8 @@ production_megafoon_render_image: "ghcr.io/tuinstra-dev/megafoon/megafoon-render
 production_megafoon_certificate: "{{ sanctuary_certificates.megafoon | default('') }}"
 # Only the proxy and web are in it. Made by the role sanctuary_proxy_site.
 production_megafoon_edge_network: megafoon-edge
+# What the proxy shows while Megafoon does not answer. Not role_path: the role of the proxy reads this, and that is another one.
+production_megafoon_down_page: "{{ playbook_dir }}/roles/production_megafoon/files/megafoon-plat.html"
 production_megafoon_root: /opt/tuinstra/megafoon
 production_megafoon_secret_root: /etc/tuinstra/megafoon
 production_megafoon_data_root: /var/lib/tuinstra/megafoon

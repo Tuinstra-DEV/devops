@@ -120,7 +120,7 @@
     daemon_reload: true
   when: not ansible_check_mode
 
-# Before the containers: this also makes the network that web is in. Until web runs, visitors get an error page.
+# Before the containers: this also makes the network that web is in. Until web runs, visitors get the page that says so.
 - name: Open the address in the proxy
   ansible.builtin.include_role:
     name: sanctuary_proxy_site
@@ -129,6 +129,7 @@
     proxy_site_domain: "{{ production_megafoon_domain }}"
     proxy_site_upstream: megafoon:3000
     proxy_site_certificate: "{{ production_megafoon_certificate }}"
+    proxy_site_down_page: "{{ production_megafoon_down_page }}"
 
 - name: Put the wanted Megafoon version next to the running one
   ansible.builtin.template:

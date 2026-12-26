@@ -9,6 +9,14 @@
 map $host ${{ proxy_site_name | replace('-', '_') }}_certificate {
 	default /etc/letsencrypt/live/{{ proxy_site_certificate }};
 }
+{% if proxy_site_down_page %}
+
+# Only who opens a page gets a page. A script that asks for data, or sends something, must not be handed one.
+map "$request_method $http_accept" ${{ proxy_site_name | replace('-', '_') }}_wants_page {
+	default 0;
+	"~^(GET|HEAD) .*text/html" 1;
+}
+{% endif %}
 
 server {
 	listen 80;
@@ -57,5 +65,29 @@ server {
 		proxy_set_header Upgrade $http_upgrade;
 		proxy_set_header Connection $http_connection;
 {% endif %}
+{% if proxy_site_down_page %}
+		# Gone, or too slow to say hello. What the service answers itself is left alone, also when that is an error.
+		proxy_connect_timeout 5s;
+		resolver_timeout 5s;
+		error_page 502 504 =503 @down;
+{% endif %}
 	}
+{% if proxy_site_down_page %}
+
+	location @down {
+		root /data/nginx/custom/tuinstra;
+		default_type application/json;
+		add_header Cache-Control no-store always;
+		add_header Retry-After 15 always;
+		add_header X-Robots-Tag noindex always;
+		add_header X-Content-Type-Options nosniff always;
+		add_header Referrer-Policy same-origin always;
+		add_header Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" always;
+		if (${{ proxy_site_name | replace('-', '_') }}_wants_page = 0) {
+			return 503 '{"message":"Even niet bereikbaar. Probeer het zo opnieuw."}';
+		}
+		charset utf-8;
+		try_files /{{ proxy_site_name }}.html =503;
+	}
+{% endif %}
 }
