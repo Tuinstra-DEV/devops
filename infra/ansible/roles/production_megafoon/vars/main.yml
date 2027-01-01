@@ -1,0 +1,8 @@
+---
+# What Megafoon needs for Instagram. Each value is in a file of its own next to oidc-client-secret, put there by hand.
+# `words` is for the message when a value has another form, because the value itself is never shown.
+production_megafoon_instagram:
+  - { name: META_APP_ID, file: meta-app-id, form: '^[0-9]{5,25}$', words: only digits }
+  - { name: META_APP_SECRET, file: meta-app-secret, form: '^[A-Za-z0-9]{32,128}$', words: at least 32 letters and digits }
+  - { name: META_CONFIG_ID, file: meta-config-id, form: '^[0-9]{5,25}$', words: only digits }
+  - { name: ACCESS_KEY, file: access-key, form: '^[A-Za-z0-9+/]{43}=$', words: '32 bytes as base64, so 44 characters with = at the end' }

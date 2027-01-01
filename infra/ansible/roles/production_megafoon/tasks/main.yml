@@ -66,6 +66,9 @@
     quiet: true
   no_log: true
 
+- name: Check and install the settings for Instagram
+  ansible.builtin.import_tasks: instagram.yml
+
 - name: Create the Megafoon data directory
   ansible.builtin.file:
     path: "{{ production_megafoon_data_root }}/data"

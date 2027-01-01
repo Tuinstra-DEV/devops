@@ -55,6 +55,9 @@ check_file() {
   done <<<"$images"
 }
 
+# Compose makes a container again when its settings changed, also with the same compose.yml.
+containers() { compose "$current" ps --quiet "${services[@]}" | sort; }
+
 restarts() {
   local service id
   for service in "${services[@]}"; do
@@ -95,7 +98,8 @@ keep_old_as_previous() {
 deploy() {
   [[ -f "$next" ]] || fail 66 'there is no compose.next.yml; install it with Ansible'
   check_file "$next"
-  local changed=false
+  local changed=false before=''
+  if [[ -f "$current" ]]; then before="$(containers)" || fail 70 'Docker does not say what runs; nothing was changed'; fi
   if [[ ! -f "$current" ]] || ! cmp --silent "$next" "$current"; then changed=true; fi
 
   # Everything that takes long comes before the stop.
@@ -114,7 +118,9 @@ deploy() {
 
   if migrate && start; then
     keep_old_as_previous
-    if [[ "$changed" == true ]]; then say 'result=deployed'; else say 'result=unchanged'; fi
+    if [[ "$changed" == true ]]; then say 'result=deployed'
+    elif [[ "$(containers)" != "$before" ]]; then say 'result=restarted. The same version, with the settings of now'
+    else say 'result=unchanged'; fi
     return
   fi
 
