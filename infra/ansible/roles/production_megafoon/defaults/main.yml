@@ -4,9 +4,9 @@ production_megafoon_domain: megafoon.tuinstra.dev
 production_megafoon_oidc_issuer: https://login.tuinstra.dev/application/o/megafoon/
 
 # Private at GitHub, stored by the workflow "Publish images" in the repository megafoon. That one prints these two lines.
-# A new version is a new pair of digests here, in a reviewed pull request. This pair: commit b23f6e7 of megafoon.
-production_megafoon_image: "ghcr.io/tuinstra-dev/megafoon/megafoon@sha256:d8c24186420b41c264b14ba0417be5bb85fbc8774ee8c22262570aeefcb18a31"
-production_megafoon_render_image: "ghcr.io/tuinstra-dev/megafoon/megafoon-render@sha256:f78e0365a098909a46bf59eea1711903c61e09e2a63b2b501da0b9872b0f365d"
+# A new version is a new pair of digests here, in a reviewed pull request. This pair: commit 6e267b9 of megafoon.
+production_megafoon_image: "ghcr.io/tuinstra-dev/megafoon/megafoon@sha256:bce5b889d55d85f4258413fc025203770af57e801f66be1c76833291b1318d91"
+production_megafoon_render_image: "ghcr.io/tuinstra-dev/megafoon/megafoon-render@sha256:038e8093757b10327950c295dbb025caac64fe523a80c1921e93aa839ccbcb20"
 
 # The certificate in Nginx Proxy Manager, see the inventory.
 production_megafoon_certificate: "{{ sanctuary_certificates.megafoon | default('') }}"
