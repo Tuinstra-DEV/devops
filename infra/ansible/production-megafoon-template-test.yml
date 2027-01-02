@@ -7,9 +7,11 @@
   vars_files:
     - roles/sanctuary_proxy_site/defaults/main.yml
     - roles/production_megafoon/defaults/main.yml
+    - roles/production_megafoon/vars/main.yml
   vars:
     ansible_hostname: sanctuary
     production_megafoon_oidc_client_secret: "{{ 'c' * 64 }}"
+    production_megafoon_instagram_values: {}
     sanctuary_certificates: { megafoon: npm-1, login: npm-2 }
   tasks:
     - name: Create isolated Megafoon render directory

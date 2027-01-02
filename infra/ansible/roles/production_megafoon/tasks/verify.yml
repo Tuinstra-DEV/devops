@@ -5,6 +5,7 @@
   loop:
     - oidc-client-secret
     - megafoon.env
+    - instagram.env
   register: production_megafoon_protected_files
 
 - name: Verify Megafoon protected file permissions
@@ -110,6 +111,26 @@
   loop: "{{ production_megafoon_containers.results }}"
   loop_control:
     label: "{{ item.item.item }}"
+
+# Docker only reads these files when it makes a container. This says which container is behind, and never what is in it.
+- name: Verify web and worker have the settings of now, and nobody has more than it needs
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -euo pipefail
+      has="$(/usr/bin/docker container inspect --format '{% raw %}{{range .Config.Env}}{{println .}}{{end}}{% endraw %}' {{ item.stdout | trim }})"
+      instagram() { grep -E '^({{ production_megafoon_instagram | map(attribute='name') | join('|') }})=' | sort || true; }
+      login() { grep '^OIDC_CLIENT_SECRET=' || true; }
+      wanted_instagram="$(instagram <{{ (production_megafoon_secret_root + '/instagram.env') | quote }})"
+      wanted_login="$(login <{{ (production_megafoon_secret_root + '/megafoon.env') | quote }})"
+      [[ {{ item.item }} != render ]] || wanted_instagram=''
+      [[ {{ item.item }} == web ]] || wanted_login=''
+      [[ "$(instagram <<<"$has")" == "$wanted_instagram" ]] || { echo '{{ item.item }} has other settings for Instagram than instagram.env' >&2; exit 1; }
+      [[ "$(login <<<"$has")" == "$wanted_login" ]] || { echo '{{ item.item }} has another secret of the login than it should' >&2; exit 1; }
+  loop: "{{ production_megafoon_container_ids.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  changed_when: false
 
 - name: Verify the proxy reaches Megafoon, and web hears the worker
   ansible.builtin.command:

@@ -25,6 +25,7 @@ services:
     restart: unless-stopped
     env_file:
       - {{ production_megafoon_secret_root }}/megafoon.env
+      - {{ production_megafoon_secret_root }}/instagram.env
     mem_limit: {{ production_megafoon_memory.web }}m
     memswap_limit: {{ production_megafoon_memory.web }}m
     healthcheck:
@@ -46,8 +47,11 @@ services:
     command: [node, server/worker/main.mjs]
     environment:
       RENDER_URL: http://render:4502
-      # Instagram takes the images from this address. The secrets of web do not belong here.
+      # Instagram takes the images from this address.
       ORIGIN: https://{{ production_megafoon_domain }}
+    # Every question to Instagram is signed, so it needs these too. Never megafoon.env: that has the secret of the login.
+    env_file:
+      - {{ production_megafoon_secret_root }}/instagram.env
     mem_limit: {{ production_megafoon_memory.worker }}m
     memswap_limit: {{ production_megafoon_memory.worker }}m
     # Killed earlier, it may be unclear whether a post went online.

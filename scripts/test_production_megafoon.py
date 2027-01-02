@@ -34,8 +34,8 @@ file="$2"; version="$(sed -n 's/.*image: \(.*\)@.*/\1/p' "$file")"; shift 2
 [[ "$1" == --profile ]] && shift 2
 case "$1" in
   config) [[ "$2" != --images ]] || sed -n 's/.*image: //p' "$file" ;;
-  ps) echo id ;;
-  up) rm -f "$state/restarting"; echo "$version" >"$state/runs"
+  ps) cat "$state/id" 2>/dev/null ;;
+  up) cksum <"$state/../secret/instagram.env" >"$state/id"; rm -f "$state/restarting"; echo "$version" >"$state/runs"
       case "$version" in *unhealthy*) exit 1 ;; *restarting*) touch "$state/restarting" ;; esac
       [[ ! -f "$state/breaking" || "$(<"$state/breaking")" == "$version" ]] || exit 1 ;;
   stop|down) echo nothing >"$state/runs" ;;
@@ -61,6 +61,8 @@ class DeployAndRollbackTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.base)
         for name in ("www", "docker", "data", "secret"):
             (self.base / name).mkdir()
+        self.settings = self.base / "secret/instagram.env"
+        self.settings.write_text("# nothing\n", encoding="utf-8")
         docker = self.base / "docker/docker"
         docker.write_text(FAKE_DOCKER, encoding="utf-8")
         docker.chmod(0o755)
@@ -109,6 +111,17 @@ class DeployAndRollbackTest(unittest.TestCase):
         self.assertEqual((code, "result=rolled-back" in out), (0, True), out)
         self.assertRuns("one")
         self.assertEqual(self.run_program("rollback")[0], 66)
+
+    def test_other_settings_for_the_same_version_are_told(self) -> None:
+        self.deploy("one")
+        self.deploy("two")
+        self.settings.write_text("META_APP_ID=12345\n", encoding="utf-8")
+        code, out = self.deploy("two")
+        self.assertEqual((code, "result=restarted" in out), (0, True), out)
+        self.assertIn("result=unchanged", self.deploy("two")[1])
+        # The way back is still the version from before, not the same one with other settings.
+        self.assertEqual(self.run_program("rollback")[0], 0)
+        self.assertRuns("one")
 
     def test_nothing_stops_before_the_images_are_there(self) -> None:
         self.deploy("one")
@@ -207,10 +220,12 @@ class ContractTest(unittest.TestCase):
                 self.assertIn(needed, whole, name)
         for forbidden in ("ports:", "docker.sock", "privileged", "cap_add", "user: root"):
             self.assertNotIn(forbidden, COMPOSE)
-        self.assertEqual(re.findall(r"env_file", COMPOSE), ["env_file"], "only web gets the secret")
+        files = {name: re.findall(r"/(\w+\.env)$", block, re.M) for name, block in blocks.items()}
+        self.assertEqual(files, {"web": ["megafoon.env", "instagram.env"], "worker": ["instagram.env"], "render": [], "cli": []})
+        self.assertNotIn(".env", shared)
         self.assertIn("internal: true", COMPOSE)
 
-    def test_the_worker_knows_the_address_and_no_secret(self) -> None:
+    def test_the_worker_knows_the_address_and_nothing_else_by_name(self) -> None:
         worker = COMPOSE.split("\n  worker:\n")[1].split("\n  render:\n")[0]
         settings = re.findall(r"^      ([A-Z_]+): (.+)$", worker, re.M)
         self.assertEqual(settings, [("RENDER_URL", "http://render:4502"), ("ORIGIN", "https://{{ production_megafoon_domain }}")])
@@ -232,10 +247,13 @@ class ContractTest(unittest.TestCase):
         self.assertLessEqual(sum(parts), total)
 
     def test_no_secret_is_made_or_shown(self) -> None:
-        tasks = (ROLE / "tasks/main.yml").read_text(encoding="utf-8")
-        self.assertNotIn("openssl", tasks)
+        tasks = "\n".join((ROLE / "tasks" / name).read_text(encoding="utf-8") for name in ("main.yml", "instagram.yml"))
+        for maker in ("openssl", "password", "random"):
+            self.assertNotIn(maker, tasks)
         for task in tasks.split("\n- name: ")[1:]:
-            if "oidc_secret_content" in task or "oidc_client_secret" in task or "megafoon.env" in task:
+            secret = ("oidc_secret_content", "oidc_client_secret", "megafoon.env", "instagram_content", "instagram_before_content",
+                      "instagram_values", "instagram_old_key", "instagram.env.j2", "slurp")
+            if any(word in task for word in secret):
                 self.assertIn("no_log: true", task, task.splitlines()[0])
 
 

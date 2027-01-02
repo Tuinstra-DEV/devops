@@ -1,0 +1,102 @@
+---
+# The four values for Instagram: all of them, or none. This role never makes one and never changes one.
+# Everything that may be shown is worked out first in a task that shows nothing.
+- name: Inspect the values for Instagram
+  ansible.builtin.stat:
+    path: "{{ production_megafoon_secret_root }}/{{ item.file }}"
+  loop: "{{ production_megafoon_instagram }}"
+  loop_control:
+    label: "{{ item.file }}"
+  register: production_megafoon_instagram_files
+
+- name: Require all values for Instagram, or none
+  ansible.builtin.assert:
+    that: missing | length in [0, production_megafoon_instagram | length]
+    fail_msg: >-
+      Instagram is only half filled in. Missing in {{ production_megafoon_secret_root }}: {{ missing | join(', ') }}.
+      Put them there, or take the other ones away. Nothing was changed.
+    quiet: true
+  vars:
+    missing: "{{ production_megafoon_instagram_files.results | rejectattr('stat.exists') | map(attribute='item.file') | list }}"
+
+- name: Require that only root can read them
+  ansible.builtin.assert:
+    that:
+      - item.stat.isreg
+      - item.stat.pw_name | default('') == 'root'
+      - item.stat.mode == '0600'
+    fail_msg: "{{ production_megafoon_secret_root }}/{{ item.item.file }} must be a file of root with mode 0600. Nothing was changed."
+    quiet: true
+  loop: "{{ production_megafoon_instagram_files.results | selectattr('stat.exists') }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+
+- name: Read the values for Instagram
+  ansible.builtin.slurp:
+    src: "{{ item.stat.path }}"
+  loop: "{{ production_megafoon_instagram_files.results | selectattr('stat.exists') }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+  register: production_megafoon_instagram_content
+  no_log: true
+
+- name: Look for the settings of the last deploy
+  ansible.builtin.stat:
+    path: "{{ production_megafoon_secret_root }}/instagram.env"
+  register: production_megafoon_instagram_before
+
+- name: Read the settings of the last deploy
+  ansible.builtin.slurp:
+    src: "{{ production_megafoon_secret_root }}/instagram.env"
+  register: production_megafoon_instagram_before_content
+  when: production_megafoon_instagram_before.stat.exists
+  no_log: true
+
+- name: Keep the values in memory for the protected template
+  ansible.builtin.set_fact:
+    production_megafoon_instagram_values: >-
+      {{ dict(production_megafoon_instagram_content.results | map(attribute='item.item.name')
+         | zip(production_megafoon_instagram_content.results | map(attribute='content') | map('b64decode') | map('trim'))) }}
+    production_megafoon_instagram_old_key: >-
+      {{ (production_megafoon_instagram_before_content.content | default('') | b64decode
+         | regex_findall('(?m)^ACCESS_KEY=(.+)$') + ['']) | first }}
+  no_log: true
+
+- name: Judge the values without showing them
+  ansible.builtin.set_fact:
+    production_megafoon_instagram_wrong: "{{ wrong | default('', true) | trim | split('\n') | select | list }}"
+    production_megafoon_instagram_key_stays: >-
+      {{ production_megafoon_instagram_old_key == ''
+         or production_megafoon_instagram_old_key == production_megafoon_instagram_values.ACCESS_KEY | default('') }}
+  vars:
+    wrong: |-
+      {% for setting in production_megafoon_instagram if setting.name in production_megafoon_instagram_values
+         and production_megafoon_instagram_values[setting.name] is not match(setting.form) %}
+      {{ setting.file }} ({{ setting.words }})
+      {% endfor %}
+  no_log: true
+
+- name: Require values that Megafoon can use
+  ansible.builtin.assert:
+    that: production_megafoon_instagram_wrong | length == 0
+    fail_msg: >-
+      Not in the right form: {{ production_megafoon_instagram_wrong | join(', ') }}. Nothing was changed.
+    quiet: true
+
+- name: Require the same key for the linked accounts as before
+  ansible.builtin.assert:
+    that: production_megafoon_instagram_key_stays
+    fail_msg: >-
+      The access-key is gone or is another one than in the last deploy. Megafoon can then no longer open any linked account.
+      Put the old one back from the vault. Nothing was changed. Only if it has to be another one: remove
+      {{ production_megafoon_secret_root }}/instagram.env, deploy again, and link every brand again.
+    quiet: true
+
+- name: Install the protected settings for Instagram
+  ansible.builtin.template:
+    src: instagram.env.j2
+    dest: "{{ production_megafoon_secret_root }}/instagram.env"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true

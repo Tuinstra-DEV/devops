@@ -106,15 +106,108 @@ python3 scripts/sanctuary-proxy-local-test.py
    ./scripts/production-megafoon verify
    ```
 
-7. **Het project inlezen**, één keer, op de server:
+7. **Een merk inlezen**, als je de gegevens al in een bestand hebt. Anders maak je
+   het merk in de app. Zet de map van het merk, met daarin `project.json`, op de
+   server. De gegevens zitten niet in de image, dus je geeft de map voor deze ene
+   keer mee:
 
    ```bash
    sudo docker compose --project-name megafoon --project-directory /opt/tuinstra/megafoon \
-     --file /opt/tuinstra/megafoon/compose.yml run --rm cli project projectdata/<map>
+     --file /opt/tuinstra/megafoon/compose.yml run --rm -v /pad/naar/map:/merk:ro cli project /merk
    ```
+
+   Vervang alleen `/pad/naar/map`, en geef de hele plek op, vanaf `/`. Zegt hij
+   `permission denied`, maak de map dan leesbaar met `chmod -R a+rX /pad/naar/map`.
+   Opnieuw inlezen voegt alleen toe wat nieuw is.
+8. **De bibliotheek inlezen**, met de videostijlen, poststijlen en stemmen.
+   Zet de map op de server en geef hem op dezelfde manier mee:
+
+   ```bash
+   sudo docker compose --project-name megafoon --project-directory /opt/tuinstra/megafoon \
+     --file /opt/tuinstra/megafoon/compose.yml run --rm -v /pad/naar/bibliotheek:/bibliotheek:ro cli library /bibliotheek
+   ```
+
+   Wat nieuw is, wacht daarna in de app op akkoord. Versie `b23f6e7` kent deze
+   opdracht nog niet; zet dus eerst een nieuwere neer.
+9. **Instagram**, als je accounts wilt koppelen. Zie [hieronder](#instagram-instellen).
+   Zonder deze stap werkt de rest gewoon.
 
 Zolang de certificaten leeg zijn, weigert de rol. `deploy` mag je
 herhalen; is er niets nieuw, dan verandert er niets.
+
+## Instagram instellen
+
+Vier waarden, elk in een eigen bestand in `/etc/tuinstra/megafoon`, van root en met
+rechten `0600`. Het zijn er vier of geen: is er maar een deel ingevuld, dan weigert
+`deploy` en zegt hij welke er missen. Er verandert dan niets.
+
+| Bestand | Instelling | Wat het is |
+|---|---|---|
+| `meta-app-id` | `META_APP_ID` | App ID bij Meta, bij App settings, Basic |
+| `meta-app-secret` | `META_APP_SECRET` | App secret, op dezelfde pagina. Geheim |
+| `meta-config-id` | `META_CONFIG_ID` | Nummer van de configuratie bij Facebook Login for Business |
+| `access-key` | `ACCESS_KEY` | Versleutelt de toegang tot de gekoppelde accounts. Geheim. Die maak je zelf |
+
+1. **Maak `ACCESS_KEY`, één keer, op je eigen computer.** Dit zet hem op het klembord en
+   niet op het scherm. Bewaar hem meteen in de kluis, naast de drie van Meta:
+
+   ```bash
+   openssl rand -base64 32 | pbcopy
+   ```
+
+2. **Log in op de server.**
+
+   ```bash
+   ssh mtuinstra@sanctuary.tuinstra.dev
+   ```
+
+3. **Vul ze daar in.** Plak dit hele blok. Het vraagt om je wachtwoord en daarna om elke
+   waarde. Plak de waarde uit de kluis en druk op Enter. Je ziet niets verschijnen, en in
+   de geschiedenis staat alleen dit blok:
+
+   ```bash
+   sudo bash -c '
+   umask 077
+   cd /etc/tuinstra/megafoon || exit
+   for naam in meta-app-id meta-app-secret meta-config-id access-key; do
+     if [ "$naam" = access-key ] && [ -s access-key ]; then echo "access-key: staat er al"; continue; fi
+     read -rsp "$naam: " waarde; echo
+     [ -z "$waarde" ] || printf "%s\n" "$waarde" > "$naam"
+   done'
+   ```
+
+4. **Draai `deploy`** op je eigen computer, zoals bij een nieuwe versie. Kopieer daarna iets
+   anders, zodat er geen geheim op je klembord blijft staan.
+
+`deploy` geeft de vier aan `web` en `worker`, en controleert daarna of ze er echt zijn.
+`render` en de losse opdrachten krijgen ze niet. De worker krijgt het geheim van de login niet.
+
+**Eén waarde veranderen?** Doe stap 3 en 4 opnieuw en druk bij de andere op Enter zonder iets
+te plakken: die blijven dan zoals ze zijn. `deploy` meldt `result=restarted`. Megafoon is
+daarbij even weg.
+
+**`access-key` verandert nooit vanzelf.** Met een andere kan Megafoon geen enkel gekoppeld
+account meer openen. Daarom vraagt stap 3 er niet opnieuw om, en weigert `deploy` als hij
+weg is of anders is dan de vorige keer. Zet dan de oude uit de kluis terug. Moet het echt een
+andere worden, of wil je Instagram helemaal uitzetten, haal dan eerst het bestand weg
+waarin de vorige staat. Daarna moet je elk merk opnieuw koppelen:
+
+```bash
+sudo rm /etc/tuinstra/megafoon/instagram.env /etc/tuinstra/megafoon/access-key
+```
+
+Voor uitzetten haal je ook de drie bestanden van Meta weg. Draai daarna `deploy`.
+
+**Mail staat hier bewust niet bij.** Die kan pas aan als op de privacypagina staat hoe lang
+mails bewaard blijven.
+
+Verander je iets aan de rol, draai dan de proef met een nagebouwde Sanctuary en een
+nagemaakte Megafoon. Die draait helemaal in Docker op je eigen computer, met verzonnen
+waarden, en duurt ongeveer zes minuten:
+
+```bash
+python3 scripts/production-megafoon-local-test.py
+```
 
 ## Een nieuwe versie
 
